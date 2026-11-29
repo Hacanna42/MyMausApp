@@ -598,6 +598,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('composer hint stays on one line on a narrow phone', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(300, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
+    final store = _ModelWorkspace()
+      ..working = true
+      ..instances = [
+        {
+          'instanceId': 'qa',
+          'capabilities': {'queueing': true},
+        },
+      ]
+      ..bots['qa'] = {'name': '아주 길고 긴 이름을 가진 한국어 에이전트'};
+    addTearDown(store.dispose);
+    Future<void> show() => tester.pumpWidget(
+      MaterialApp(
+        theme: mausTheme(Brightness.light),
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Spacer(),
+              Composer(store: store, chat: chat),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    void expectOneLine(String hint) {
+      final found = find.text(hint);
+      expect(found, findsOneWidget);
+      final text = tester.widget<Text>(found);
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+      final style = text.style!;
+      expect(
+        tester.getSize(found).height,
+        lessThan(style.fontSize! * (style.height ?? 1.2) * 1.5),
+      );
+    }
+
+    await show();
+    expectOneLine('진행 중인 작업에 덧붙이기');
+
+    store.working = false;
+    store.changed();
+    await show();
+    expectOneLine('아주 길고 긴 이름을 가진 한국어 에이전트에게 물어보기');
+    expect(tester.takeException(), isNull);
+  });
+
   test('link previews select the first eligible Markdown link', () {
     final result = previewLink('''
 `https://code.example/path`
@@ -1807,7 +1861,7 @@ https://example.org/article#heading
 
     test('hint and receipt', () {
       expect(composerHint('봇', busy: false, steers: true), '봇에게 물어보기');
-      expect(composerHint('봇', busy: true, steers: true), contains('바로'));
+      expect(composerHint('봇', busy: true, steers: true), '진행 중인 작업에 덧붙이기');
       expect(composerHint('봇', busy: true, steers: false), contains('끝나면'));
       final receipt = readReceipt({'queued': true, 'queueId': 'q1'});
       expect(

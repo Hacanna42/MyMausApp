@@ -708,6 +708,9 @@ class ComposerState extends State<Composer> {
                           busy: busy,
                           steers: store.steers(chat),
                         ),
+                        // A long name or a narrow screen ends the hint in
+                        // "…" instead of growing the composer.
+                        hintMaxLines: 1,
                         hintStyle: inputStyle?.copyWith(
                           color: Color.alphaBlend(
                             scheme.onSurface.withValues(alpha: .62),

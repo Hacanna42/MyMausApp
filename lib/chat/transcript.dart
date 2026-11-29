@@ -473,12 +473,12 @@ Map<String, String> get effortLabels => {
 String effortLabel(String? effort) =>
     effort == null ? tr('기본', 'Default') : effortLabels[effort] ?? effort;
 
-/// What the composer promises a send will do.
+/// What the composer promises a send will do, short enough for one line.
 String composerHint(String name, {required bool busy, required bool steers}) =>
     !busy
     ? tr('$name에게 물어보기', 'Ask $name')
     : steers
-    ? tr('진행 중인 작업에 바로 전달해요', 'Goes straight to the task in progress')
+    ? tr('진행 중인 작업에 덧붙이기', 'Add to the running task')
     : tr('이번 작업이 끝나면 보내요', 'Sends when this task finishes');
 
 /// The send receipt: queued sends are held off-transcript until they land.
