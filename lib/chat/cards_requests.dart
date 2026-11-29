@@ -10,6 +10,7 @@ import '../remote/place_preview.dart';
 import '../ui_common.dart';
 import '../workspace.dart';
 import 'cards_kit.dart';
+import 'message_row.dart' show senderName;
 
 final _slug = RegExp(r'^[A-Za-z0-9_-]+$');
 
@@ -869,8 +870,7 @@ class _SignInCardState extends State<SignInCard> with CardAction {
     if (!open && error == null) {
       return SettledCard(
         title: signInSettledTitle(signIn),
-        detail:
-            words(object(widget.message['from']), 'name') ?? widget.chat.title,
+        detail: senderName(widget.message, widget.chat, widget.store),
         positive: switch (status) {
           _SignInStatus.completed => true,
           _SignInStatus.cancelled => false,

@@ -8,6 +8,7 @@ import '../ui_common.dart';
 import '../workspace.dart';
 import 'cards_kit.dart';
 import 'cards_question.dart';
+import 'message_row.dart' show senderName;
 
 /// How an option card reads, mirroring OpenMausBot's `CardPresentation`.
 enum CardLayout { outbound, approval, standard }
@@ -610,8 +611,7 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
     final question = card['requestType'] == 'question';
     // The helper's first hello: closing it only means the look around ended.
     final intro = widget.message['helperIntro'] == true;
-    final asker =
-        words(object(widget.message['from']), 'name') ?? widget.chat.title;
+    final asker = senderName(widget.message, widget.chat, widget.store);
     final label = switch (layout) {
       _ when intro => tr('$asker · 첫 인사', '$asker · Hello'),
       _ when autoApplied(card) => tr('바로 적용된 변경', 'Applied on its own'),

@@ -732,6 +732,31 @@ void main() {
       expect(find.textContaining('닫혔'), findsNothing);
     });
 
+    testWidgets('an unnamed hello takes the bot name, not the thread title', (
+      tester,
+    ) async {
+      final store = makeStore()
+        ..bots = {
+          'b1': {'id': 'b1', 'name': 'MausBot'},
+        };
+      await pumpCard(
+        tester,
+        {
+          ...options({
+            'title': "Hey! I'm MausBot. I'm new here.",
+            'options': ['What are my bots up to?'],
+            'fixedOptions': true,
+            'dismissed': true,
+          }),
+          'helperIntro': true,
+        },
+        store: store,
+        chat: const Conversation('b1', 't1', 'Working on it', room: false),
+      );
+      expect(find.text('MausBot · 첫 인사'), findsOneWidget);
+      expect(find.textContaining('Working on it'), findsNothing);
+    });
+
     testWidgets('flat question takes a typed answer', (tester) async {
       await pumpCard(
         tester,

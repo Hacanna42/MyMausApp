@@ -6,6 +6,7 @@ import '../ui_common.dart';
 import '../workspace.dart';
 import 'cards_approval.dart';
 import 'cards_kit.dart';
+import 'message_row.dart' show senderName;
 
 /// The lead-in the computer's own question card puts on an answer.
 const answerPreamble = 'The user answered your questions.';
@@ -152,8 +153,7 @@ class _QuestionCardState extends State<QuestionCard> with CardAction {
     final theme = Theme.of(context);
     final pending = cardPending(card) && _sent == null;
     final live = pending && widget.store.connected && !sending;
-    final asker =
-        words(object(widget.message['from']), 'name') ?? widget.chat.title;
+    final asker = senderName(widget.message, widget.chat, widget.store);
     final composed =
         field(object(card['questionRequest']), 'origin') == 'output';
     final position = widget.position;
