@@ -368,9 +368,25 @@ class _WidgetCardState extends State<WidgetCard> with CardAction {
         (settled == null ||
             _clientActions.contains(field(press.action, 'type')));
     final scheme = Theme.of(context).colorScheme;
+    // The computer's own brief cards say what they are instead of "Widget".
+    final (kindIcon, kind) = switch (field(
+      object(object(root['i18n'])?['title']),
+      'key',
+    )) {
+      'brief.card.title' => (Icons.wb_sunny_outlined, tr('브리핑', 'Brief')),
+      'brief.card.prepTitle' => (
+        Icons.event_note_outlined,
+        tr('회의 준비', 'Meeting prep'),
+      ),
+      'brief.card.reminderOne' || 'brief.card.reminderMany' => (
+        Icons.alarm_outlined,
+        tr('곧 시작하는 회의', 'Starting soon'),
+      ),
+      _ => (Icons.widgets_outlined, tr('위젯', 'Widget')),
+    };
     return CardFrame(
-      icon: Icons.widgets_outlined,
-      label: words(status, 'text') ?? words(root, 'meta') ?? tr('위젯', 'Widget'),
+      icon: kindIcon,
+      label: words(status, 'text') ?? words(root, 'meta') ?? kind,
       tone: settled == null ? moss : scheme.outline,
       children: [
         if (title != null) CardTitle(title),
@@ -516,6 +532,9 @@ class _WidgetCardState extends State<WidgetCard> with CardAction {
 
   Widget _row(Json node) {
     final kids = _children(node);
+    if (const {'Row', 'Box'}.contains(node['type'])) {
+      if (_opener(kids) case final open?) return _openRow(node, kids, open);
+    }
     final justify = switch (field(node, 'justify')) {
       'center' => MainAxisAlignment.center,
       'end' => MainAxisAlignment.end,
@@ -562,6 +581,122 @@ class _WidgetCardState extends State<WidgetCard> with CardAction {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  /// The one button that opens a chat beside some text, like a routine row
+  /// in the brief. Any other button there may only open a link.
+  Json? _opener(List<Json> kids) {
+    String? kind(Json button) => button['disabled'] == true
+        ? null
+        : field(object(button['onClickAction']), 'type');
+    final buttons = kids.where((kid) => kid['type'] == 'Button').toList();
+    final opens = buttons.where((b) => kind(b) == 'open_thread').toList();
+    if (opens.length != 1 || buttons.length == kids.length) return null;
+    if (!buttons.every(
+      (b) => identical(b, opens.single) || kind(b) == 'open_url',
+    )) {
+      return null;
+    }
+    return opens.single;
+  }
+
+  /// The whole row opens the chat, marked by a chevron instead of a repeated
+  /// "Open" button; link buttons sit under the text.
+  Widget _openRow(Json node, List<Json> kids, Json open) {
+    final ref = field(open, 'id') ?? '';
+    final press = widgetPresses(_root).where((p) => p.ref == ref).firstOrNull;
+    final onTap = _enabled(press) ? () => _press(ref) : null;
+    // A preview under the name stays at two lines; the chat has the rest.
+    Json clamp(Json node) => {
+      ...node,
+      if (node['type'] == 'Caption' && node['maxLines'] == null) 'maxLines': 2,
+      if (node['children'] is List)
+        'children': _children(node).map(clamp).toList(),
+    };
+    final content = [
+      for (final kid in kids)
+        if (kid['type'] != 'Button') clamp(kid),
+    ];
+    final links = [
+      for (final kid in kids)
+        if (kid['type'] == 'Button' && !identical(kid, open)) kid,
+    ];
+    final said = <String>[];
+    for (final kid in content) {
+      _walk(kid, (child, _) {
+        if (const {
+          'Text',
+          'Title',
+          'Caption',
+          'Label',
+        }.contains(child['type'])) {
+          if (words(child, 'value') case final value?) said.add(value);
+        }
+      });
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return _boxed(
+      node,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            button: true,
+            enabled: onTap != null,
+            label: said.join(', '),
+            hint: tr('대화 열기', 'Opens the chat'),
+            excludeSemantics: true,
+            onTap: onTap,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: EdgeInsets.only(top: 8, bottom: links.isEmpty ? 8 : 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: content.length == 1
+                          ? _node(content.single)
+                          : _row({...node, 'children': content}),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (links.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Wrap(
+                spacing: 12,
+                children: [for (final link in links) _linkButton(link)],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _linkButton(Json node) {
+    final ref = field(node, 'id') ?? '';
+    final press = widgetPresses(_root).where((p) => p.ref == ref).firstOrNull;
+    return TextButton.icon(
+      onPressed: _enabled(press) ? () => _press(ref) : null,
+      icon: const Icon(Icons.open_in_new, size: 16),
+      label: Text(field(node, 'label') ?? ''),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        minimumSize: const Size(0, 40),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -718,8 +853,18 @@ class _WidgetCardState extends State<WidgetCard> with CardAction {
     final enabled = _enabled(press);
     final label = field(node, 'label') ?? '';
     final start = field(node, 'iconStart');
-    final style = object(node['style']);
-    final look = field(style, 'variant') ?? field(node, 'variant');
+    // The computer names one of five looks; older widgets used variants.
+    final look = switch (node['style']) {
+      final String style => style,
+      _ => switch (field(object(node['style']), 'variant') ??
+          field(node, 'variant')) {
+        'solid' => 'primary',
+        'ghost' || 'link' => 'quiet',
+        final String other => other,
+        null => node['submit'] == true ? 'primary' : 'secondary',
+      },
+    };
+    final scheme = Theme.of(context).colorScheme;
     final child = _pressed == ref
         ? const _Spinner()
         : Row(
@@ -738,12 +883,30 @@ class _WidgetCardState extends State<WidgetCard> with CardAction {
           );
     final onPressed = enabled ? () => _press(ref) : null;
     final button = switch (look) {
-      'outline' ||
-      'secondary' => OutlinedButton(onPressed: onPressed, child: child),
-      'ghost' || 'link' => TextButton(onPressed: onPressed, child: child),
-      _ when node['submit'] == true || look == 'solid' || look == 'primary' =>
-        FilledButton(onPressed: onPressed, child: child),
-      _ => FilledButton.tonal(onPressed: onPressed, child: child),
+      'primary' => FilledButton(onPressed: onPressed, child: child),
+      'danger' => FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: scheme.error,
+          foregroundColor: scheme.onError,
+        ),
+        child: child,
+      ),
+      'outline' => OutlinedButton(onPressed: onPressed, child: child),
+      'quiet' => TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
+        child: child,
+      ),
+      // Secondary is a quiet gray, so the one primary press stands out.
+      _ => FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: scheme.onSurface.withValues(alpha: 0.07),
+          foregroundColor: scheme.onSurface,
+        ),
+        child: child,
+      ),
     };
     return node['block'] == true
         ? SizedBox(width: double.infinity, child: button)
