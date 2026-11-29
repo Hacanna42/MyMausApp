@@ -11,6 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymausbot/chat.dart';
 import 'package:mymausbot/chat/bot_exchanges.dart';
+import 'package:mymausbot/chat/cards_approval.dart' show OptionsCard;
 import 'package:mymausbot/chat/composer.dart';
 import 'package:mymausbot/chat/link_preview.dart';
 import 'package:mymausbot/chat/message_row.dart';
@@ -22,6 +23,7 @@ import 'package:mymausbot/chat/transfer.dart';
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/settings/app_settings.dart';
 import 'package:mymausbot/settings/app_skin.dart';
+import 'package:mymausbot/ui_common.dart' show SpotlightHalo;
 import 'package:mymausbot/voice/voice_note.dart';
 import 'package:mymausbot/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1473,6 +1475,90 @@ https://example.org/article#heading
       greaterThan(0),
     );
     expect(find.text('어느 쪽으로 할까요?'), findsOneWidget);
+  });
+
+  testWidgets('cards and bubbles keep a readable width on a wide pane', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
+    final store = _QuietWorkspace([
+      {...bot('answer', null, 1), 'text': '아주 긴 답장이에요. ' * 40},
+      {
+        'id': 'ask',
+        'parentId': 'answer',
+        'role': 'assistant',
+        'kind': 'options',
+        'at': 2,
+        'card': {
+          'title': '어느 쪽으로 할까요?',
+          'options': [
+            {'label': '왼쪽'},
+            {'label': '오른쪽'},
+          ],
+        },
+      },
+    ]);
+    addTearDown(store.dispose);
+    Future<({Rect card, Rect bubble, Rect list})> show(
+      Size screen, {
+      double? pane,
+    }) async {
+      await tester.binding.setSurfaceSize(screen);
+      final page = ChatPage(store: store, chat: chat);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: mausTheme(Brightness.light),
+          // Beside the home list the chat is narrower than the screen.
+          home: pane == null
+              ? page
+              : Row(
+                  children: [
+                    const Expanded(child: SizedBox()),
+                    SizedBox(width: pane, child: page),
+                  ],
+                ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final answer = find.byWidgetPredicate(
+        (widget) => widget is MessageRow && widget.message['id'] == 'answer',
+      );
+      return (
+        list: tester.getRect(find.byType(ListView)),
+        card: tester.getRect(find.byType(OptionsCard)),
+        bubble: tester.getRect(
+          find.descendant(of: answer, matching: find.byType(SpotlightHalo)),
+        ),
+      );
+    }
+
+    // A tablet caps the card like a bubble, on the bots' side.
+    var rects = await show(const Size(1100, 800));
+    expect(rects.list.width, greaterThan(maxRowWidth + 100));
+    expect(rects.card.width, maxRowWidth);
+    expect(rects.card.left, rects.list.left + 12);
+    expect(rects.bubble.width, inInclusiveRange(maxRowWidth - 60, maxRowWidth));
+    expect(rects.bubble.left, rects.list.left + 12);
+
+    // A phone keeps the full width for the card.
+    rects = await show(const Size(360, 800));
+    expect(rects.card.width, 360 - 24);
+    expect(
+      rects.bubble.width,
+      inInclusiveRange(360 * .87 - 40, 360 * .87 + .01),
+    );
+
+    // A split screen sizes rows to the chat pane, not the whole screen.
+    rects = await show(const Size(1100, 800), pane: 420);
+    expect(rects.card.width, 420 - 24);
+    expect(rects.card.left, 1100 - 420 + 12);
+    expect(
+      rects.bubble.width,
+      inInclusiveRange(420 * .87 - 40, 420 * .87 + .01),
+    );
   });
 
   testWidgets('saving a message edit leaves the conversation mounted', (

@@ -119,7 +119,7 @@ class _TranscriptViewState extends State<TranscriptView> {
     }
     final cards = _cards;
     final gap = rowGap(context);
-    return NotificationListener<UserScrollNotification>(
+    final list = NotificationListener<UserScrollNotification>(
       onNotification: (notification) {
         if (widget.historyFailed &&
             notification.direction == ScrollDirection.reverse &&
@@ -162,6 +162,10 @@ class _TranscriptViewState extends State<TranscriptView> {
         },
       ),
     );
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          TranscriptWidth(width: constraints.maxWidth, child: list),
+    );
   }
 
   Widget _row(
@@ -192,20 +196,28 @@ class _TranscriptViewState extends State<TranscriptView> {
     final card = run == null
         ? cards.build(message)
         : cards.fold(run, open: focused && run.length > 1);
-    final row =
-        card ??
-        MessageRow(
-          store: widget.store,
-          chat: widget.chat,
-          message: message,
-          index: layout.index,
-          showTime: showTime,
-          showName: widget.chat.room && !joinsPrevious,
-          joinsPrevious: joinsPrevious,
-          joinsNext: joinsNext,
-          onReply: widget.onReply,
-          onEdit: widget.onEdit,
-        );
+    final row = card == null
+        ? MessageRow(
+            store: widget.store,
+            chat: widget.chat,
+            message: message,
+            index: layout.index,
+            showTime: showTime,
+            showName: widget.chat.room && !joinsPrevious,
+            joinsPrevious: joinsPrevious,
+            joinsNext: joinsNext,
+            onReply: widget.onReply,
+            onEdit: widget.onEdit,
+          )
+        // Cards keep the full width of a phone and stop at the bubbles'
+        // width on a wider pane, on the bots' side.
+        : Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: maxRowWidth),
+              child: SizedBox(width: double.infinity, child: card),
+            ),
+          );
     final child = card == null && reply != null && message['id'] != null
         ? SwipeToReply(onReply: () => reply(message), child: row)
         : row;

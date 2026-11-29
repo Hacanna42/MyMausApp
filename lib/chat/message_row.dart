@@ -51,8 +51,28 @@ double rowGap(BuildContext context) =>
       _ => 8,
     };
 
-double _bubbleWidth(BuildContext context, {bool mine = false}) =>
-    min(MediaQuery.sizeOf(context).width * (mine ? .78 : .87), 560);
+/// The widest a bubble or card gets, so lines stay readable on a tablet or
+/// an unfolded phone.
+const maxRowWidth = 560.0;
+
+/// The width of the transcript the rows sit in. Beside the home list it is
+/// narrower than the screen, so bubbles size to it rather than the screen.
+class TranscriptWidth extends InheritedWidget {
+  const TranscriptWidth({super.key, required this.width, required super.child});
+
+  final double width;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TranscriptWidth>()?.width ??
+      MediaQuery.sizeOf(context).width;
+
+  @override
+  bool updateShouldNotify(TranscriptWidth old) => old.width != width;
+}
+
+/// How wide a bubble may grow: most of the transcript, up to [maxRowWidth].
+double bubbleWidth(BuildContext context, {bool mine = false}) =>
+    min(TranscriptWidth.of(context) * (mine ? .78 : .87), maxRowWidth);
 
 Color? _hex(String? value) {
   final hex = value?.replaceFirst('#', '');
@@ -212,7 +232,7 @@ class MessageRow extends StatelessWidget {
           onLongPress: () => _menu(context),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: _bubbleWidth(context, mine: mine),
+              maxWidth: bubbleWidth(context, mine: mine),
             ),
             child: SpotlightHalo(
               radius: shape,
@@ -299,7 +319,7 @@ class MessageRow extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 3),
             child: SizedBox(
-              width: _bubbleWidth(context, mine: mine),
+              width: bubbleWidth(context, mine: mine),
               child: ChatLinkPreview(url: link),
             ),
           ),
@@ -662,7 +682,7 @@ class LiveTail extends StatelessWidget {
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
-        constraints: BoxConstraints(maxWidth: _bubbleWidth(context)),
+        constraints: BoxConstraints(maxWidth: bubbleWidth(context)),
         padding: bubblePadding(context),
         decoration: BoxDecoration(
           color: colors.fill,
