@@ -150,8 +150,8 @@ class _SkinOption extends StatelessWidget {
       subtitle: skin == AppSkin.system
           ? Text(
               tr(
-                '밝게 Daybreak · 어둡게 Nightfall',
-                'Light: Daybreak · Dark: Nightfall',
+                '밝게 ${AppSkin.daylight.label} · 어둡게 ${AppSkin.midnight.label}',
+                'Light: ${AppSkin.daylight.label} · Dark: ${AppSkin.midnight.label}',
               ),
             )
           : null,

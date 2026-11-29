@@ -751,6 +751,32 @@ void main() {
       expect(meadow.brightness, Brightness.light);
       expect(meadow.extension<SkinColors>(), AppSkin.meadow.colors);
     });
+
+    test('every skin has its own Korean name and keeps its English one', () {
+      addTearDown(() => appLanguage = AppLanguage.ko);
+      final korean = [for (final skin in AppSkin.values) skin.label];
+      expect(korean.toSet(), hasLength(AppSkin.values.length));
+      for (final name in korean) {
+        expect(name, matches(RegExp(r'^[가-힣 ]+$')));
+      }
+      expect(AppSkin.midnight.label, '밤');
+      appLanguage = AppLanguage.en;
+      expect(
+        [for (final skin in AppSkin.values) skin.label],
+        [
+          'Match system',
+          'Daybreak',
+          'Nightfall',
+          'Studio',
+          'Twilight',
+          'Ember',
+          'Charcoal',
+          'Tide',
+          'Cotton',
+          'Grove',
+        ],
+      );
+    });
   });
 
   group('screens', () {
@@ -1388,17 +1414,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('시스템 따라가기').hitTestable(), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Nightfall').hitTestable(),
+        find.text('밤').hitTestable(),
         180,
         scrollable: find.byType(Scrollable).hitTestable(),
       );
-      await tester.tap(find.text('Nightfall').hitTestable());
+      await tester.tap(find.text('밤').hitTestable());
       await tester.pumpAndSettle();
-      final option = tester.element(find.text('Nightfall').hitTestable());
+      final option = tester.element(find.text('밤').hitTestable());
       expect(Theme.of(option).brightness, Brightness.dark);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(ListTile, 'Nightfall'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, '밤'), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('mymaus.settings.skin'), 'midnight');
     });

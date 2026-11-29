@@ -6,9 +6,8 @@ import '../app_language.dart';
 // shifted slightly in hue and lightness and renamed for MyMausApp.
 // https://github.com/milind-soni/OpenMausBot/blob/cb72ca1c52348db5e3a502c8c08ef11cff7b0a17/src/styles.css
 enum AppSkin {
-  system(null, null, null),
+  system(null, null),
   daylight(
-    'Daybreak',
     Brightness.light,
     SkinColors(
       app: Color(0xfffafafa),
@@ -28,7 +27,6 @@ enum AppSkin {
     ),
   ),
   midnight(
-    'Nightfall',
     Brightness.dark,
     SkinColors(
       app: Color(0xff141414),
@@ -48,7 +46,6 @@ enum AppSkin {
     ),
   ),
   atelier(
-    'Studio',
     Brightness.light,
     SkinColors(
       app: Color(0xfff5f2eb),
@@ -68,7 +65,6 @@ enum AppSkin {
     ),
   ),
   dusk(
-    'Twilight',
     Brightness.dark,
     SkinColors(
       app: Color(0xff141216),
@@ -88,7 +84,6 @@ enum AppSkin {
     ),
   ),
   foundry(
-    'Ember',
     Brightness.dark,
     SkinColors(
       app: Color(0xff12100d),
@@ -108,7 +103,6 @@ enum AppSkin {
     ),
   ),
   graphite(
-    'Charcoal',
     Brightness.dark,
     SkinColors(
       app: Color(0xff131416),
@@ -128,7 +122,6 @@ enum AppSkin {
     ),
   ),
   lagoon(
-    'Tide',
     Brightness.light,
     SkinColors(
       app: Color(0xffdfecec),
@@ -148,7 +141,6 @@ enum AppSkin {
     ),
   ),
   linen(
-    'Cotton',
     Brightness.light,
     SkinColors(
       app: Color(0xffeaedf1),
@@ -168,7 +160,6 @@ enum AppSkin {
     ),
   ),
   meadow(
-    'Grove',
     Brightness.light,
     SkinColors(
       app: Color(0xffffffff),
@@ -188,13 +179,25 @@ enum AppSkin {
     ),
   );
 
-  const AppSkin(this._label, this.brightness, this.colors);
+  const AppSkin(this.brightness, this.colors);
 
-  final String? _label;
   final Brightness? brightness;
   final SkinColors? colors;
 
-  String get label => _label ?? tr('시스템 따라가기', 'Match system');
+  /// The skin's name in the app's language. Saved settings keep [name], so a
+  /// skin can be renamed here without changing anyone's choice.
+  String get label => switch (this) {
+    system => tr('시스템 따라가기', 'Match system'),
+    daylight => tr('아침', 'Daybreak'),
+    midnight => tr('밤', 'Nightfall'),
+    atelier => tr('작업실', 'Studio'),
+    dusk => tr('황혼', 'Twilight'),
+    foundry => tr('불씨', 'Ember'),
+    graphite => tr('먹빛', 'Charcoal'),
+    lagoon => tr('물결', 'Tide'),
+    linen => tr('목화', 'Cotton'),
+    meadow => tr('숲', 'Grove'),
+  };
 
   AppSkin resolve(Brightness systemBrightness) => this == system
       ? (systemBrightness == Brightness.dark ? midnight : daylight)
