@@ -120,6 +120,7 @@ class _BrowserViewPageState extends State<BrowserViewPage>
   final _zoom = RemoteZoom(center: false);
   // The page spot last tapped, which is usually the field being typed into.
   Offset? _lastTap;
+  Offset? _doubleTapAt;
   // How the view sat before typing zoomed in, while it still follows the tap.
   (double, Offset)? _beforeTyping;
   bool _follow = false;
@@ -504,6 +505,15 @@ class _BrowserViewPageState extends State<BrowserViewPage>
     _follow = false;
   });
 
+  void _zoomToggle() {
+    final at = _doubleTapAt;
+    if (at == null || _page.isEmpty) return;
+    setState(() {
+      _zoom.toggleAt(at);
+      _follow = false;
+    });
+  }
+
   Future<void> _key(String key, {String? text, int code = 0}) async {
     if (!await _ensureControl()) return;
     await _act({
@@ -650,6 +660,12 @@ class _BrowserViewPageState extends State<BrowserViewPage>
                                 if (at != null) _lastTap = at;
                                 _tap(at);
                               },
+                              // Touch zooms on a double tap; the trackpad
+                              // keeps its taps as clicks without a delay.
+                              onDoubleTapDown: _trackpad
+                                  ? null
+                                  : (tap) => _doubleTapAt = tap.localPosition,
+                              onDoubleTap: _trackpad ? null : _zoomToggle,
                               onScaleStart: _trackpad ? null : _startTouch,
                               onScaleUpdate: _trackpad
                                   ? _touchTrackpad

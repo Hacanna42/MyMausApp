@@ -51,4 +51,29 @@ void main() {
     expect(zoom.panBy(const Offset(0, 80)), const Offset(0, -30));
     expect(zoom.view, Offset.zero);
   });
+
+  test('a double tap zooms in on its spot, and again fits the width', () {
+    final zoom = RemoteZoom(center: false)
+      ..layout(const Size(400, 640), const Size(1280, 2400));
+    expect(zoom.scale, closeTo(400 / 1280, 1e-9));
+    const spot = Offset(120, 300);
+    final under = zoom.toScreen(spot)!;
+    zoom.toggleAt(spot);
+    expect(zoom.zoomed, isTrue);
+    // A desktop page on a phone zooms until it reads at about its own size.
+    expect(zoom.scale, closeTo(.8, 1e-9));
+    expect(zoom.toScreen(spot)!.dx, closeTo(under.dx, .01));
+    expect(zoom.toScreen(spot)!.dy, closeTo(under.dy, .01));
+    zoom.toggleAt(spot);
+    expect(zoom.zoom, 1);
+    expect(zoom.toScreen(spot), under);
+
+    // On a wide screen it still zooms in at least twice.
+    final wide = RemoteZoom(center: false)
+      ..layout(const Size(1100, 700), const Size(1280, 2400));
+    wide.toggleAt(const Offset(1080, 20));
+    expect(wide.zoom, 2);
+    // Near an edge the view stays on the page.
+    expect(wide.view.dx, lessThanOrEqualTo(wide.drawn.width - 1100 + .01));
+  });
 }

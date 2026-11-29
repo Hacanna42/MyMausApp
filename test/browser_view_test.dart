@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymausbot/app_language.dart';
@@ -187,12 +188,14 @@ void main() {
 
       api.denyTake = true;
       await tester.tapAt(const Offset(150, 220));
+      await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
       expect(api.actions.map((body) => body['type']), ['ack', 'take']);
 
       api.denyTake = false;
       api.waitForTake = true;
       await tester.tapAt(const Offset(150, 220));
+      await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
       expect(api.actions.map((body) => body['type']), ['ack', 'take', 'take']);
 
@@ -268,6 +271,7 @@ void main() {
       expect(find.text('조작 끝내기'), findsOneWidget);
 
       await tester.tapAt(const Offset(400, 300));
+      await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
       final tap = (api.actions.last['events'] as List).first as Map;
       await tester.tap(find.byTooltip('키보드 열기'));
@@ -387,5 +391,85 @@ void main() {
     expect(find.bySemanticsLabel('Watching the browser'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     semantics.dispose();
+  });
+
+  testWidgets('a double tap zooms the page in and out, and taps still land', (
+    tester,
+  ) async {
+    final api = _BrowserApi();
+    addTearDown(api.close);
+    addTearDown(api.liveFrames.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BrowserViewPage(api: api, botId: 'qa', threadId: 'qa-thread'),
+      ),
+    );
+    await tester.pump();
+    api.liveFrames
+      ..add(const EventFrame({'viewerId': 'test-viewer'}, null, 'ready'))
+      ..add(
+        const EventFrame(
+          {'held': true, 'owned': true, 'controlling': true},
+          null,
+          'control',
+        ),
+      )
+      ..add(
+        const EventFrame(
+          {
+            'seq': 1,
+            'metadata': {'deviceWidth': 1280, 'deviceHeight': 2400},
+            'data':
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8'
+                '/x8AAwMCAO+a16sAAAAASUVORK5CYII=',
+          },
+          null,
+          'frame',
+        ),
+      );
+    await tester.pumpAndSettle();
+    // The desktop-wide page fits the width of the phone.
+    final fitted = tester.getRect(find.byType(Image));
+    final viewport = tester.getRect(find.byType(RemoteViewport));
+    expect(fitted.width, closeTo(viewport.width - 24, 1));
+    expect(find.byTooltip('화면에 맞추기'), findsNothing);
+    final clicks = api.actions.where((body) => body['type'] == 'input_batch');
+
+    const spot = Offset(300, 200);
+    final under = (spot - fitted.topLeft) / (fitted.width / 1280);
+    await tester.tapAt(spot);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('화면에 맞추기'), findsOneWidget);
+    // Zooming is not a click on the page.
+    expect(clicks, isEmpty);
+    final zoomed = tester.getRect(find.byType(Image));
+    expect(zoomed.width, greaterThanOrEqualTo(fitted.width * 2 - 1));
+    // The spot double-tapped stays under the finger.
+    final scale = zoomed.width / 1280;
+    final still = zoomed.topLeft + under * scale;
+    expect(still.dx, closeTo(spot.dx, 1));
+    expect(still.dy, closeTo(spot.dy, 1));
+
+    // A single tap on the zoomed page clicks the page point under it.
+    const target = Offset(500, 300);
+    await tester.tapAt(target);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    final click = (clicks.single['events'] as List).first as Map;
+    final expected = (target - zoomed.topLeft) / scale;
+    expect(click['x'] as num, closeTo(expected.dx, 1));
+    expect(click['y'] as num, closeTo(expected.dy, 1));
+
+    // Another double tap fits the page again.
+    await tester.tapAt(spot);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('화면에 맞추기'), findsNothing);
+    expect(tester.getRect(find.byType(Image)), fitted);
+    expect(clicks, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
   });
 }

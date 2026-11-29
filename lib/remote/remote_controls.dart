@@ -99,6 +99,17 @@ class RemoteZoom {
     zoom = math.max(zoom, (size / fit).clamp(1, maxZoom));
   }
 
+  /// A double tap: zooms in on the viewport point [local], keeping that spot
+  /// under the finger, or fits the screen again when already zoomed. In, a
+  /// screen pixel is at least [size] phone pixels and the zoom at least 2x.
+  void toggleAt(Offset local, {double size = .8}) {
+    if (zoomed) return reset();
+    if (scale <= 0) return;
+    final anchor = (local + view) / scale;
+    zoom = math.max(2.0, size / fit).clamp(1, maxZoom);
+    view = _clamp(anchor * scale - local);
+  }
+
   /// Brings a screen point into view, a little above the middle.
   void show(Offset point) {
     view = _clamp(point * scale - Offset(box.width / 2, box.height * .4));
