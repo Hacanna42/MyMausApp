@@ -127,6 +127,12 @@ const _botColors = {
 /// A bot's accent from its wire colour name, [moss] when unknown.
 Color botColor(String? name) => _botColors[name] ?? moss;
 
+/// [text] that wraps only at its spaces, like CSS `word-break: keep-all`, so a
+/// Korean word such as 봇에게 is never split across lines. A word joiner sits
+/// between the letters of each word.
+String keepWords(String text) =>
+    text.split(' ').map((word) => word.characters.join('⁠')).join(' ');
+
 /// Short Korean timestamp for list rows: time today, 어제, date otherwise.
 String stamp(int? epochMs, {DateTime? now}) {
   if (epochMs == null || epochMs <= 0) return '';

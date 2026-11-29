@@ -665,6 +665,11 @@ void main() {
       expect(stamp(null), '');
     });
 
+    test('keepWords leaves the spaces as the only line breaks', () {
+      expect(keepWords('봇에게 맡겨 보세요'), '봇⁠에⁠게 맡⁠겨 보⁠세⁠요');
+      expect(keepWords('a 👍🏽b'), 'a 👍🏽⁠b');
+    });
+
     test('link state reads connection, 401 and how long it is down', () {
       final store = Workspace(storage: const FlutterSecureStorage());
       expect(linkState(store), LinkState.none);
