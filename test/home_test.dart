@@ -1425,12 +1425,12 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: HomePage(store: store)));
 
       expect(find.text('작업 중 1'), findsOneWidget);
-      expect(find.textContaining('확인할 내용 1'), findsNothing);
+      expect(find.textContaining('확인 1'), findsNothing);
 
       // The test font is wider than the real one, so the pane is wider too.
       await tester.binding.setSurfaceSize(const Size(500, 840));
       await tester.pump();
-      expect(find.text('작업 중 1 · 확인할 내용 1'), findsOneWidget);
+      expect(find.text('작업 중 1 · 확인 1'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       store.dispose();
     });
@@ -1455,7 +1455,7 @@ void main() {
           ),
         };
       await tester.pumpWidget(MaterialApp(home: HomePage(store: store)));
-      await tester.tap(find.text('나를 기다려요 1'));
+      await tester.tap(find.text('내 차례 1'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
@@ -1472,7 +1472,7 @@ void main() {
       await tester.tap(find.byTooltip('닫기'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('나를 기다려요 1'), findsNothing);
+      expect(find.text('내 차례 1'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       store.dispose();
     });
@@ -1807,6 +1807,75 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.active?.thread, 't-b');
       expect(shortcut, findsNothing);
+    });
+
+    testWidgets('a wide empty chat pane lists what waits on the person', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1150, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = _SplitWorkspace()
+        ..connected = true
+        ..bots = {
+          'a': {...bot('a', activity: 'waiting-on-you'), 'name': 'Ledger'},
+          'b': bot('b'),
+        };
+      addTearDown(store.dispose);
+      await tester.pumpWidget(MaterialApp(home: HomePage(store: store)));
+      await tester.pumpAndSettle();
+      final pane = find.byKey(const ValueKey('chat-pane'));
+      expect(
+        find.descendant(of: pane, matching: find.text('지금 나를 기다려요')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(of: pane, matching: find.text('Ledger')),
+      );
+      await tester.pumpAndSettle();
+      expect(store.active?.thread, 't-a');
+    });
+
+    testWidgets('a wide screen reopens the chat that was open last', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(1150, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final computer = Connection(Uri.parse('https://last.example'), 'A', 't');
+      _SplitWorkspace launch() => _SplitWorkspace()
+        ..current = computer
+        ..connected = true
+        ..bots = {'a': bot('a'), 'b': bot('b')};
+
+      final first = launch();
+      addTearDown(first.dispose);
+      await tester.pumpWidget(MaterialApp(home: HomePage(store: first)));
+      await tester.pumpAndSettle();
+      expect(first.opened, isEmpty);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) => widget is RosterTile && widget.row.id == 'b',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(first.opened, ['t-b']);
+
+      final second = launch();
+      addTearDown(second.dispose);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(MaterialApp(home: HomePage(store: second)));
+      await tester.pumpAndSettle();
+      expect(second.opened, ['t-b']);
+
+      // Closing the chat forgets it.
+      await tester.tap(find.byType(CloseButton).hitTestable().last);
+      await tester.pumpAndSettle();
+      final third = launch();
+      addTearDown(third.dispose);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(MaterialApp(home: HomePage(store: third)));
+      await tester.pumpAndSettle();
+      expect(third.opened, isEmpty);
     });
 
     testWidgets('wide chat regains its workspace after using home Walkie', (

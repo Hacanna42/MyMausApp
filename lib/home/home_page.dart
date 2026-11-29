@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' show DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import '../ui_common.dart';
 import '../voice/walkie.dart';
 import '../workspace.dart';
 import 'home_kit.dart';
+import 'last_chat.dart';
 import 'onboarding.dart';
 import 'roster.dart';
 import 'sheets.dart';
@@ -83,6 +85,12 @@ class _HomePageState extends State<HomePage> {
   List<Json> _hits = [];
   bool _searching = false;
   String _searched = '';
+
+  /// The list has scrolled, so the bar above it draws its edge.
+  bool _scrolled = false;
+
+  /// The computer whose last chat a wide screen already tried to reopen.
+  Connection? _restoredFor;
 
   @override
   void initState() {
@@ -312,6 +320,9 @@ class _HomePageState extends State<HomePage> {
       _detailMessageId = messageId;
       _detailApi = store.api;
     });
+    if (store.current?.origin case final origin?) {
+      unawaited(LastChat.write(origin, chat));
+    }
   }
 
   void _closeDetail() {
@@ -320,7 +331,42 @@ class _HomePageState extends State<HomePage> {
       _detailMessageId = null;
       _detailApi = null;
     });
+    if (store.current?.origin case final origin?) {
+      unawaited(LastChat.write(origin, null));
+    }
     _scheduleChatPreload();
+  }
+
+  /// Side by side with the list, an empty chat pane reopens the chat that was
+  /// open when the app last closed, once per connection.
+  Future<void> _restoreLastChat() async {
+    final connection = store.current;
+    if (connection == null ||
+        identical(_restoredFor, connection) ||
+        (store.bots.isEmpty && store.rooms.isEmpty)) {
+      return;
+    }
+    _restoredFor = connection;
+    final saved = await LastChat.read(connection.origin);
+    if (saved == null ||
+        !mounted ||
+        _detail != null ||
+        !identical(store.current, connection)) {
+      return;
+    }
+    final item = saved.room ? store.rooms[saved.id] : store.bots[saved.id];
+    if (item == null || item['hidden'] == true) return;
+    final known = {
+      ?field(item, 'threadId'),
+      ?field(item, 'mainThreadId'),
+      for (final task in objects(item['tasks']))
+        if (task['archivedAt'] == null) ?field(task, 'threadId'),
+    };
+    if (!known.contains(saved.thread)) return;
+    if (homeConversation(item, room: saved.room, thread: saved.thread)
+        case final chat?) {
+      _showChat(chat);
+    }
   }
 
   void _stepChat(Roster roster, int delta) {
@@ -464,6 +510,11 @@ class _HomePageState extends State<HomePage> {
           final unavailable = state.needsPairing;
           final detail = unavailable ? null : _detail;
           final showHome = wide || detail == null;
+          if (wide && !unavailable && detail == null && store.connected) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => unawaited(_restoreLastChat()),
+            );
+          }
           return PopScope(
             canPop: detail == null,
             onPopInvokedWithResult: (didPop, _) {
@@ -521,10 +572,10 @@ class _HomePageState extends State<HomePage> {
                             context: context,
                             removeLeft: wide && !unavailable,
                             child: detail == null
-                                ? Center(
-                                    child: Text(
-                                      tr('대화를 선택해 주세요', 'Choose a chat'),
-                                    ),
+                                ? _EmptyChatPane(
+                                    store: store,
+                                    updates: roster.updates,
+                                    onOpen: _open,
                                   )
                                 : ChatPage(
                                     key: ObjectKey(detail),
@@ -574,6 +625,16 @@ class _HomePageState extends State<HomePage> {
         ),
         titleSpacing: 12,
         foregroundColor: scheme.primary,
+        // Cards scrolled under the bar meet a hairline, not a cut.
+        shape: _scrolled
+            ? Border(
+                bottom: BorderSide(
+                  color:
+                      theme.extension<SkinColors>()?.hairline ??
+                      scheme.outlineVariant,
+                ),
+              )
+            : null,
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -689,7 +750,12 @@ class _HomePageState extends State<HomePage> {
         : HomeView.list;
     final empty = roster.bots.isEmpty && roster.rooms.isEmpty;
     final selected = _detail == null ? null : store.active ?? _detail;
-    Widget tile(RosterSection section, RosterRow row, {bool card = false}) {
+    Widget tile(
+      RosterSection section,
+      RosterRow row, {
+      bool card = false,
+      bool twoLines = false,
+    }) {
       final isSelected =
           selected?.id == row.id &&
           selected?.room == row.room &&
@@ -712,6 +778,7 @@ class _HomePageState extends State<HomePage> {
           store: store,
           row: row,
           small: view == HomeView.smallCards,
+          twoLines: twoLines,
           selected: isSelected,
           onTap: () => _open(row),
           onLongPress: !row.room && row.thread == null
@@ -729,13 +796,21 @@ class _HomePageState extends State<HomePage> {
       );
     }
 
+    // Room for the floating bar (its 56 pt buttons, their margins and the
+    // home indicator), so the last row can scroll clear of it.
+    final barHeight = 12 + 56 + max(10.0, MediaQuery.paddingOf(context).bottom);
     final list = ListView(
       key: const PageStorageKey('home-roster-list'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 96),
+      padding: EdgeInsets.only(bottom: barHeight + 16),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 1),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            6,
+            16,
+            view == HomeView.list ? 1 : 8,
+          ),
           child: TextField(
             controller: _query,
             focusNode: _searchFocus,
@@ -846,16 +921,44 @@ class _HomePageState extends State<HomePage> {
               )
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      for (var i = start; i < start + view.columns; i++)
-                        Expanded(
-                          child: i < section.rows.length
-                              ? tile(section, section.rows[i], card: true)
-                              : const SizedBox.shrink(),
-                        ),
-                    ],
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final end = min(
+                        start + view.columns,
+                        section.rows.length,
+                      );
+                      // One wrapped description gives the whole row a second
+                      // line, so the cards beside it stay the same height.
+                      final wraps =
+                          view == HomeView.cards &&
+                          section.rows
+                              .sublist(start, end)
+                              .any(
+                                (row) => _RosterCard.titleWraps(
+                                  context,
+                                  row,
+                                  (constraints.maxWidth -
+                                          12 * (view.columns - 1)) /
+                                      view.columns,
+                                ),
+                              );
+                      return Row(
+                        spacing: 12,
+                        children: [
+                          for (var i = start; i < start + view.columns; i++)
+                            Expanded(
+                              child: i < section.rows.length
+                                  ? tile(
+                                      section,
+                                      section.rows[i],
+                                      card: true,
+                                      twoLines: wraps,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
           ],
@@ -874,10 +977,145 @@ class _HomePageState extends State<HomePage> {
         ],
       ],
     );
-    return _RosterMotion(
-      view: view,
-      onChange: query.isEmpty ? settings?.setHomeView : null,
-      child: list,
+    return NotificationListener<ScrollUpdateNotification>(
+      onNotification: (notification) {
+        if (notification.depth == 0 &&
+            notification.metrics.axis == Axis.vertical) {
+          final scrolled = notification.metrics.pixels > 2;
+          if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+        }
+        return false;
+      },
+      child: _RosterMotion(
+        view: view,
+        onChange: query.isEmpty ? settings?.setHomeView : null,
+        child: list,
+      ),
+    );
+  }
+}
+
+/// The chat pane before a chat is picked: what waits on the person, so the
+/// wide screen's right half is not just a blank.
+class _EmptyChatPane extends StatelessWidget {
+  const _EmptyChatPane({
+    required this.store,
+    required this.updates,
+    required this.onOpen,
+  });
+
+  final Workspace store;
+  final List<RosterUpdate> updates;
+  final Future<void> Function(RosterRow) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final waiting = [
+      for (final update in updates)
+        if (update.kind == UpdateKind.needsYou) update,
+    ];
+    final working = updates.where((u) => u.kind == UpdateKind.working).length;
+    final review = updates.where((u) => u.kind == UpdateKind.toReview).length;
+    final others = [
+      if (working > 0) tr('작업 중 $working', '$working working'),
+      if (review > 0) tr('확인할 내용 $review', '$review to check'),
+    ];
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                waiting.isEmpty
+                    ? Icons.forum_outlined
+                    : Icons.notifications_active_outlined,
+                size: 36,
+                color: waiting.isEmpty
+                    ? scheme.onSurfaceVariant
+                    : waitingTone(scheme),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                waiting.isEmpty
+                    ? tr('대화를 선택해 주세요', 'Choose a chat')
+                    : tr('지금 나를 기다려요', 'Waiting on you now'),
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                [
+                  if (waiting.isEmpty)
+                    tr(
+                      '왼쪽 목록에서 고른 대화가 여기에 열려요.',
+                      'A chat you pick from the list opens here.',
+                    ),
+                  if (others.isNotEmpty) others.join(' · '),
+                ].join('\n'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (waiting.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Material(
+                  color:
+                      theme.extension<SkinColors>()?.panel ??
+                      scheme.surfaceContainerLow,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(16)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final update in waiting.take(5))
+                        ListTile(
+                          leading: BotAvatar(
+                            store: store,
+                            item: update.row.item,
+                            room: update.row.room,
+                            size: 36,
+                          ),
+                          title: Text(
+                            update.row.detail == null
+                                ? update.row.name
+                                : '${update.row.name} · ${update.row.detail}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            update.summary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => onOpen(update.row),
+                        ),
+                    ],
+                  ),
+                ),
+                if (waiting.length > 5)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      tr(
+                        '외 ${waiting.length - 5}개',
+                        '${waiting.length - 5} more',
+                      ),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -983,6 +1221,7 @@ class _RosterCard extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onLongPress,
+    this.twoLines = false,
   });
 
   final Workspace store;
@@ -991,6 +1230,27 @@ class _RosterCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+
+  /// Room for a description on two lines (large cards).
+  final bool twoLines;
+
+  static TextStyle? _titleStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodyMedium;
+
+  /// Whether [row]'s description overflows one line on a card [width] wide.
+  static bool titleWraps(BuildContext context, RosterRow row, double width) {
+    final title = field(row.item, 'title')?.trim() ?? '';
+    if (title.isEmpty) return false;
+    final painter = TextPainter(
+      text: TextSpan(text: title, style: _titleStyle(context)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout(maxWidth: max(0, width - 16));
+    final wraps = painter.didExceedMaxLines;
+    painter.dispose();
+    return wraps;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1021,6 +1281,11 @@ class _RosterCard extends StatelessWidget {
           double.infinity,
         ) *
         3;
+    final titleStyle = _titleStyle(context);
+    final secondLine = !small && twoLines
+        ? MediaQuery.textScalerOf(context).scale(titleStyle?.fontSize ?? 14) *
+              (titleStyle?.height ?? 1.43)
+        : 0.0;
     return Semantics(
       container: true,
       button: true,
@@ -1056,7 +1321,7 @@ class _RosterCard extends StatelessWidget {
             onTap: onTap,
             onLongPress: onLongPress,
             child: SizedBox(
-              height: (small ? 120 : 166) + extraTextHeight,
+              height: (small ? 120 : 166) + extraTextHeight + secondLine,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   8,
@@ -1090,9 +1355,10 @@ class _RosterCard extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           title,
-                          maxLines: 1,
+                          maxLines: twoLines ? 2 : 1,
+                          textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
+                          style: titleStyle?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
@@ -1377,9 +1643,9 @@ class _HomeActions extends StatelessWidget {
     final working = count(UpdateKind.working);
     final review = count(UpdateKind.toReview);
     final parts = [
-      if (needs > 0) tr('나를 기다려요 $needs', '$needs for you'),
+      if (needs > 0) tr('내 차례 $needs', '$needs for you'),
       if (working > 0) tr('작업 중 $working', '$working working'),
-      if (review > 0) tr('확인할 내용 $review', '$review to check'),
+      if (review > 0) tr('확인 $review', '$review to check'),
     ];
     final first = updates.firstOrNull?.row;
     final otherCount =
