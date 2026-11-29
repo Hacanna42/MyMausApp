@@ -342,6 +342,162 @@ class _FoldedCardsState extends State<FoldedCards> {
   );
 }
 
+/// A request that is already settled, folded to one line of what happened and
+/// a quiet line of where, so it no longer reads as waiting. A tap opens the
+/// original card under it.
+class SettledCard extends StatefulWidget {
+  const SettledCard({
+    super.key,
+    required this.title,
+    required this.positive,
+    required this.children,
+    this.detail,
+    this.note,
+  });
+
+  /// The outcome first, then what it was about: "허용했어요 · git push".
+  final String title;
+
+  /// Who asked and who answered, such as "Billing API · MyMausApp for Android".
+  final String? detail;
+  final bool? positive;
+
+  /// A line that stays in sight while folded, such as a held note.
+  final Widget? note;
+  final List<Widget> children;
+
+  @override
+  State<SettledCard> createState() => _SettledCardState();
+}
+
+class _SettledCardState extends State<SettledCard> {
+  bool? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // A chat opened at this card shows it whole.
+    final open = _open ??= Spotlight.of(context);
+    final tint = switch (widget.positive) {
+      true => scheme.primary,
+      _ => scheme.onSurfaceVariant,
+    };
+    final quiet = TextStyle(fontSize: 13, color: scheme.onSurfaceVariant);
+    final frame = SpotlightHalo(
+      radius: BorderRadius.circular(18),
+      child: Material(
+        color: softSurface(context, strength: .055),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              button: true,
+              expanded: open,
+              child: InkWell(
+                onTap: widget.children.isEmpty
+                    ? null
+                    : () => setState(() => _open = !open),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                  child: Row(
+                    spacing: 10,
+                    children: [
+                      Icon(
+                        switch (widget.positive) {
+                          true => Icons.check_circle,
+                          false => Icons.cancel_outlined,
+                          null => Icons.info_outline,
+                        },
+                        size: 20,
+                        color: tint,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              widget.title,
+                              maxLines: open ? null : 2,
+                              overflow: open ? null : TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: heading(context),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (widget.detail case final detail?)
+                              Text(
+                                detail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: quiet,
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (widget.children.isNotEmpty)
+                        Icon(
+                          open ? Icons.expand_less : Icons.expand_more,
+                          size: 20,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (widget.note case final note?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: note,
+              ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: open
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(5, 0, 5, 5),
+                      child: Material(
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(13, 11, 13, 12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: widget.children,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: min(constraints.maxWidth * .925, 560),
+            child: frame,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A card's one-at-a-time action: buttons disable while [sending], and a
 /// failure is shown with [notice]. Returns whether the action finished.
 mixin CardAction<T extends StatefulWidget> on State<T> {

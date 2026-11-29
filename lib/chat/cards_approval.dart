@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../app_language.dart';
@@ -281,6 +283,81 @@ CardOutcome? cardOutcome(Json card) {
       : (text: tr('거절했어요.', 'Denied.'), positive: false);
 }
 
+/// The answers in a question card's reply, "Opus, Monday", else its first line.
+String answerGist(String said) {
+  final answers = [
+    for (final line in said.split('\n'))
+      if (line.startsWith('A: ') && line.substring(3).trim().isNotEmpty)
+        line.substring(3).trim(),
+  ];
+  return answers.isEmpty ? firstLine(said) : answers.join(', ');
+}
+
+/// What a settled card's folded line says: what happened, then what it was
+/// about, such as "허용했어요 · git push origin main".
+String settledTitle(Json card, CardOutcome outcome, {String? said}) {
+  final answered = field(card, 'answered')?.trim().toLowerCase();
+  final verb = switch (answered) {
+    _ when flag(card, 'expired') => tr('시간이 지나 닫혔어요', 'Expired'),
+    null => tr('닫은 요청이에요', 'Closed'),
+    'answer' => tr('답했어요', 'Answered'),
+    'unavailable' => tr('실행되지 않았어요', "Didn't run"),
+    'timeout' ||
+    'timedout' ||
+    'timed-out' ||
+    'timed_out' => tr('시간이 지나 거절됐어요', 'Denied, time ran out'),
+    'stopped' ||
+    'interrupted' ||
+    'cancelled' ||
+    'canceled' => tr('작업이 멈춰 닫혔어요', 'Closed, the task stopped'),
+    _ => switch (outcome.text.trim().toLowerCase()) {
+      'approve' => tr('승인했어요', 'Approved'),
+      'reject' => tr('거절했어요', 'Rejected'),
+      'skip' => tr('건너뛰었어요', 'Skipped'),
+      'cancel' => tr('취소했어요', 'Cancelled'),
+      'dismiss' => tr('닫았어요', 'Dismissed'),
+      'always allow' => tr('항상 허용했어요', 'Always allowed'),
+      _ when cardOptions(card).contains(outcome.text) => tr(
+        '${optionLabel(outcome.text)} 선택',
+        'Chose ${optionLabel(outcome.text)}',
+      ),
+      _ => outcome.text.replaceFirst(RegExp(r'\.$'), ''),
+    },
+  };
+  final reply = answerWithoutPreamble(
+    said ?? field(card, 'answeredText') ?? '',
+  ).trim();
+  final summary = cardSummary(card);
+  final subject = switch (cardLayout(card)) {
+    _ when answered == 'answer' && reply.isNotEmpty => answerGist(reply),
+    CardLayout.standard => cardHeadline(card),
+    _ => summary.isEmpty ? cardHeadline(card) : summary,
+  };
+  return '$verb · $subject';
+}
+
+/// Why the bot asks, in its own words: the description it gave the command
+/// it wants to run, read from the tool call the card answers.
+String? approvalReason(Json card, Json message, Iterable<Json> rows) {
+  final parent = field(message, 'parentId');
+  if (parent == null) return null;
+  final row = rows.where((row) => field(row, 'id') == parent).firstOrNull;
+  if (row == null || row['kind'] != 'activity') return null;
+  final Object? input;
+  try {
+    input = jsonDecode(field(object(row['tool']), 'input') ?? '');
+  } on FormatException {
+    return null;
+  }
+  if (input is! Map) return null;
+  final call = input['input'] is Map ? input['input'] as Map : input;
+  final reason = call['description'];
+  if (reason is! String || reason.trim().isEmpty) return null;
+  final command = words(object(card['commandAllowlist']), 'command');
+  if (command != null && call['command'] != command) return null;
+  return reason.trim();
+}
+
 /// A change the computer applied on its own, such as a skill its automatic
 /// conversation review wrote: a record of what happened, which nobody was
 /// asked to allow.
@@ -509,7 +586,20 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
     });
   }
 
-  void _cancelTurn() => act(() => widget.store.stop(widget.chat));
+  Future<void> _cancelTurn() async {
+    final sure = await confirm(
+      context,
+      title: tr('작업을 취소할까요?', 'Cancel this task?'),
+      body: tr(
+        '봇이 하던 작업을 멈춰요. 이 요청은 답하지 않은 채로 닫혀요.',
+        'The bot stops what it was doing, and this request closes unanswered.',
+      ),
+      action: tr('작업 취소', 'Cancel task'),
+      cancel: tr('계속하기', 'Keep going'),
+      destructive: true,
+    );
+    if (sure && mounted) await act(() => widget.store.stop(widget.chat));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -518,17 +608,33 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
     final live = pending && widget.store.connected;
     final theme = Theme.of(context);
     final question = card['requestType'] == 'question';
+    // The helper's first hello: closing it only means the look around ended.
+    final intro = widget.message['helperIntro'] == true;
     final asker =
         words(object(widget.message['from']), 'name') ?? widget.chat.title;
     final label = switch (layout) {
-      _ when pending => tr('$asker · 확인이 필요해요', '$asker · Needs your review'),
+      _ when intro => tr('$asker · 첫 인사', '$asker · Hello'),
       _ when autoApplied(card) => tr('바로 적용된 변경', 'Applied on its own'),
+      CardLayout.approval when pending => tr(
+        '$asker · 승인이 필요해요',
+        '$asker · Needs your approval',
+      ),
+      CardLayout.outbound when pending => tr(
+        '$asker · 보내기 전에 확인해 주세요',
+        '$asker · Check before it sends',
+      ),
+      _ when pending && question => tr(
+        '$asker · 질문이 있어요',
+        '$asker · Asking you',
+      ),
+      _ when pending => tr('$asker · 확인이 필요해요', '$asker · Needs your review'),
       CardLayout.outbound => tr('보내기 요청', 'Request to send'),
       CardLayout.approval => tr('승인 요청', 'Approval request'),
       CardLayout.standard =>
         question ? tr('질문', 'Question') : tr('제안', 'Suggestion'),
     };
     final icon = switch (layout) {
+      _ when intro => Icons.waving_hand_outlined,
       _ when autoApplied(card) => Icons.check_circle_outline,
       CardLayout.outbound => Icons.outbox_outlined,
       CardLayout.approval => Icons.verified_user_outlined,
@@ -536,16 +642,70 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
         question ? Icons.help_outline : Icons.lightbulb_outline,
     };
     final summary = cardSummary(card);
-    final outcome = cardOutcome(card);
+    final outcome = intro ? null : cardOutcome(card);
     final always = offersAlwaysAllow(card, widget.chat);
     final skill = object(card['skillRequest']);
     final options = cardOptions(card);
     final position = widget.position;
+    final reason = layout == CardLayout.approval
+        ? approvalReason(card, widget.message, widget.store.messages)
+        : null;
+    final command =
+        layout == CardLayout.approval &&
+        object(card['commandAllowlist']) != null;
+    final body = [
+      CardTitle(cardHeadline(card)),
+      if (reason != null) ...[
+        const SizedBox(height: 4),
+        Text(reason, style: theme.textTheme.bodyMedium),
+      ],
+      if (summary.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        SelectableText(
+          summary,
+          style: command
+              ? const TextStyle(fontFamily: 'monospace', fontSize: 13)
+              : null,
+        ),
+      ],
+      if (skill != null) _skill(skill),
+      if (cardHasDetails(card)) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _details = !_details),
+            icon: Icon(_details ? Icons.expand_less : Icons.expand_more),
+            label: Text(
+              _details
+                  ? tr('자세히 숨기기', 'Hide details')
+                  : tr('자세히 보기', 'Show details'),
+            ),
+          ),
+        ),
+        if (_details) _detailBox(context),
+      ],
+    ];
+    final held = showsHeldNote(card)
+        ? CardNote(
+            words(card, 'held')!,
+            icon: Icons.pause_circle_outline,
+            color: cardAmber,
+          )
+        : null;
+    if (!pending && outcome != null && !autoApplied(card)) {
+      return SettledCard(
+        title: settledTitle(card, outcome),
+        detail: [asker, ?answeredByLine(card)].join(' · '),
+        positive: outcome.positive,
+        note: held,
+        children: body,
+      );
+    }
     return CardFrame(
       request: true,
       icon: icon,
       label: label,
-      tone: pending ? moss : theme.colorScheme.outline,
+      tone: pending || intro ? moss : theme.colorScheme.outline,
       trailing: position == null || !pending
           ? null
           : Text(
@@ -556,33 +716,8 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
               style: theme.textTheme.labelMedium,
             ),
       children: [
-        CardTitle(cardHeadline(card)),
-        if (summary.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          SelectableText(summary),
-        ],
-        if (showsHeldNote(card))
-          CardNote(
-            words(card, 'held')!,
-            icon: Icons.pause_circle_outline,
-            color: cardAmber,
-          ),
-        if (skill != null) _skill(skill),
-        if (cardHasDetails(card)) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _details = !_details),
-              icon: Icon(_details ? Icons.expand_less : Icons.expand_more),
-              label: Text(
-                _details
-                    ? tr('자세히 숨기기', 'Hide details')
-                    : tr('자세히 보기', 'Show details'),
-              ),
-            ),
-          ),
-          if (_details) _detailBox(context),
-        ],
+        ...body,
+        ?held,
         if (pending && !widget.store.connected)
           CardNote(
             tr(
@@ -599,10 +734,13 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
           if (layout != CardLayout.standard)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: TextButton(
                 onPressed: live && !sending ? _cancelTurn : null,
-                icon: const Icon(Icons.stop_circle_outlined),
-                label: Text(tr('작업 취소', 'Cancel task')),
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(tr('작업 취소', 'Cancel task')),
               ),
             ),
         ] else if (outcome != null)
@@ -620,7 +758,7 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
               null => Icons.info_outline,
             },
           )
-        else if (options.isNotEmpty)
+        else if (options.isNotEmpty && !intro)
           for (final option in options)
             CardNote(optionLabel(option), icon: Icons.chevron_right),
       ],
@@ -647,8 +785,15 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
         textAlign: TextAlign.center,
       );
       final onPressed = enabled ? () => _choose(option) : null;
+      // A refusal is the quiet way out, never a second green button.
       return refusal
-          ? FilledButton.tonal(onPressed: onPressed, child: text)
+          ? OutlinedButton(
+              onPressed: onPressed,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.onSurface,
+              ),
+              child: text,
+            )
           : FilledButton(onPressed: onPressed, child: text);
     }
 

@@ -175,6 +175,18 @@ class _UndoWorkspace extends Workspace {
   Future<void> reload(Conversation chat) async => reloads++;
 }
 
+/// Counts the times a card stopped the running task.
+class _StopWorkspace extends Workspace {
+  _StopWorkspace() : super(storage: const FlutterSecureStorage()) {
+    connected = true;
+  }
+
+  var stops = 0;
+
+  @override
+  Future<void> stop(Conversation chat) async => stops++;
+}
+
 /// A skill the automatic conversation review wrote and applied by itself.
 Json appliedSkill(
   String name, {
@@ -279,6 +291,37 @@ void main() {
       expect(firstLine('\n  hello  \nworld'), 'hello');
       expect(firstLine('a' * 200).length, 140);
       expect(cardHasDetails(permission()), isTrue);
+    });
+
+    test('a settled card is titled by what happened', () {
+      String title(Json card) => settledTitle(card, cardOutcome(card)!);
+      expect(
+        title(permission(extra: {'answered': 'allow'})),
+        '허용했어요 · git status',
+      );
+      expect(
+        title(permission(extra: {'answered': 'timeout'})),
+        '시간이 지나 거절됐어요 · git status',
+      );
+      expect(
+        title(permission(extra: {'expired': true})),
+        '시간이 지나 닫혔어요 · git status',
+      );
+      expect(
+        title({
+          'title': 'Your bot has a question',
+          'options': ['easyJet', 'TAP'],
+          'requestType': 'question',
+          'requestId': 'q',
+          'answered': 'answer',
+          'answeredText': 'easyJet',
+        }),
+        '답했어요 · easyJet',
+      );
+      expect(
+        answerGist('Q: Which model?\nA: Opus\n\nQ: Day?\nA: Monday'),
+        'Opus, Monday',
+      );
     });
 
     test('outcomes', () {
@@ -510,8 +553,14 @@ void main() {
           'answeredText': '$answerPreamble\n\nQ: Which model?\nA: Opus',
         }),
       );
-      expect(find.text('Q: Which model?\nA: Opus'), findsOneWidget);
+      // Folded to what was answered; the full reply opens on a tap.
+      expect(find.text('답했어요 · Opus'), findsOneWidget);
+      expect(find.text('Maus'), findsOneWidget);
+      expect(find.text('Q: Which model?\nA: Opus'), findsNothing);
       expect(find.text('모두 보내기'), findsNothing);
+      await tester.tap(find.text('답했어요 · Opus'));
+      await tester.pumpAndSettle();
+      expect(find.text('Q: Which model?\nA: Opus'), findsOneWidget);
     });
   });
 
@@ -523,7 +572,7 @@ void main() {
         tester,
         options(permission(extra: {'allowKey': 'k', 'held': 'Guard asked'})),
       );
-      expect(find.text('Maus · 확인이 필요해요'), findsOneWidget);
+      expect(find.text('Maus · 승인이 필요해요'), findsOneWidget);
       expect(find.text('Run a shell command'), findsOneWidget);
       expect(find.text('git status'), findsOneWidget);
       expect(find.text('Guard asked'), findsOneWidget);
@@ -597,8 +646,90 @@ void main() {
           ),
         ),
       );
-      expect(find.text('거절했어요 · Ada'), findsOneWidget);
+      // The outcome is the title, folded to one line under who answered.
+      expect(find.text('거절했어요 · git status'), findsOneWidget);
+      expect(find.text('Maus · Ada'), findsOneWidget);
+      expect(find.text('승인 요청'), findsNothing);
+      expect(find.text('Run a shell command'), findsNothing);
       expect(find.text('허용'), findsNothing);
+      await tester.tap(find.text('거절했어요 · git status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Run a shell command'), findsOneWidget);
+    });
+
+    testWidgets('deny is a quiet outline and cancelling the task asks first', (
+      tester,
+    ) async {
+      final store = _StopWorkspace();
+      await pumpCard(tester, options(permission()), store: store);
+      expect(find.widgetWithText(OutlinedButton, '거절'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '허용'), findsOneWidget);
+      expect(find.byIcon(Icons.stop_circle_outlined), findsNothing);
+
+      await tester.tap(find.text('작업 취소'));
+      await tester.pumpAndSettle();
+      expect(find.text('작업을 취소할까요?'), findsOneWidget);
+      await tester.tap(find.text('계속하기'));
+      await tester.pumpAndSettle();
+      expect(store.stops, 0);
+
+      await tester.tap(find.text('작업 취소'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '작업 취소'));
+      await tester.pumpAndSettle();
+      expect(store.stops, 1);
+    });
+
+    testWidgets('an approval says why, in the words the bot gave its command', (
+      tester,
+    ) async {
+      final store = makeStore()
+        ..messages = [
+          {
+            'id': 'call',
+            'kind': 'activity',
+            'tool': {
+              'name': 'approve',
+              'input': jsonEncode({
+                'tool_name': 'Bash',
+                'input': {
+                  'command': 'git push origin main',
+                  'description': 'Push the CI fix to main',
+                },
+              }),
+            },
+          },
+        ];
+      await pumpCard(tester, {
+        ...options(
+          permission(
+            extra: {
+              'subtitle': 'git push origin main',
+              'commandAllowlist': {'command': 'git push origin main'},
+            },
+          ),
+        ),
+        'parentId': 'call',
+      }, store: store);
+      expect(find.text('Push the CI fix to main'), findsOneWidget);
+      expect(find.text('git push origin main'), findsOneWidget);
+    });
+
+    testWidgets('the helper hello never says it was closed', (tester) async {
+      await pumpCard(tester, {
+        ...options({
+          'title': "Hey! I'm Maus. I'm new here.",
+          'subtitle': "I'm here to be your Chief of Staff.",
+          'options': ['What are my bots up to?'],
+          'fixedOptions': true,
+          'dismissed': true,
+        }),
+        'helperIntro': true,
+      });
+      expect(find.text("Hey! I'm Maus. I'm new here."), findsOneWidget);
+      expect(find.text('Maus · 첫 인사'), findsOneWidget);
+      expect(find.textContaining('닫은 요청'), findsNothing);
+      expect(find.textContaining('닫혔'), findsNothing);
     });
 
     testWidgets('flat question takes a typed answer', (tester) async {

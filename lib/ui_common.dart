@@ -184,6 +184,7 @@ Future<bool> confirm(
   required String title,
   required String body,
   required String action,
+  String? cancel,
   bool destructive = false,
 }) async {
   final result = await showDialog<bool>(
@@ -194,7 +195,7 @@ Future<bool> confirm(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialog, false),
-          child: Text(tr('취소', 'Cancel')),
+          child: Text(cancel ?? tr('취소', 'Cancel')),
         ),
         FilledButton(
           style: destructive

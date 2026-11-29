@@ -158,25 +158,29 @@ class _QuestionCardState extends State<QuestionCard> with CardAction {
         field(object(card['questionRequest']), 'origin') == 'output';
     final position = widget.position;
     if (!pending) {
-      final outcome = cardOutcome(card);
-      final said = answerWithoutPreamble(
-        words(card, 'answeredText') ?? _sent ?? '',
-      ).trim();
-      return CardFrame(
-        request: true,
-        icon: Icons.help_outline,
-        label: tr('질문', 'Question'),
-        tone: theme.colorScheme.outline,
+      final outcome =
+          cardOutcome(card) ??
+          (text: tr('답했어요.', 'Answered.'), positive: true as bool?);
+      final sent = words(card, 'answeredText') ?? _sent;
+      final said = answerWithoutPreamble(sent ?? '').trim();
+      final answered = field(card, 'answered') != null || _sent != null;
+      return SettledCard(
+        title: answered
+            ? settledTitle(
+                {...card, 'answered': field(card, 'answered') ?? 'answer'},
+                outcome,
+                said: sent,
+              )
+            : settledTitle(card, outcome),
+        detail: [asker, ?answeredByLine(card)].join(' · '),
+        positive: said.isNotEmpty ? true : outcome.positive,
         children: [
           for (final question in _questions)
             Text(question.question, style: theme.textTheme.bodyMedium),
-          CardNote(
-            said.isNotEmpty ? said : outcome?.text ?? tr('답했어요.', 'Answered.'),
-            centered: true,
-            icon: outcome?.positive == null && said.isEmpty
-                ? Icons.info_outline
-                : Icons.check_circle_outline,
-          ),
+          if (said.isNotEmpty)
+            CardNote(said, icon: Icons.check_circle_outline)
+          else
+            CardNote(outcome.text, icon: Icons.info_outline),
         ],
       );
     }
