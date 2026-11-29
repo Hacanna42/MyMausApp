@@ -65,6 +65,7 @@ class TranscriptView extends StatefulWidget {
     required this.onPrefetch,
     required this.onRetryHistory,
     required this.focusKey,
+    this.bottomInset = 0,
     this.preview,
     this.focusMessage,
     this.highlighted,
@@ -76,6 +77,9 @@ class TranscriptView extends StatefulWidget {
   final Conversation chat;
   final ScrollController controller;
   final double topInset;
+
+  /// Room under the newest row for what floats over the bottom of the list.
+  final double bottomInset;
 
   /// While the first page loads: what the phone already knows of the chat,
   /// laid out like the page that replaces it so nothing jumps. With no rows
@@ -119,7 +123,10 @@ class _TranscriptViewState extends State<TranscriptView> {
     final layout = _layout;
     final rows = layout.rows;
     if (preview != null && rows.isEmpty) {
-      return TranscriptSkeleton(topInset: widget.topInset);
+      return TranscriptSkeleton(
+        topInset: widget.topInset,
+        bottomInset: widget.bottomInset,
+      );
     }
     final streaming = store.streaming[chat.thread] ?? '';
     final waitingForReply =
@@ -150,7 +157,12 @@ class _TranscriptViewState extends State<TranscriptView> {
         reverse: true,
         cacheExtent: _historyLookAhead,
         physics: hasOlder ? const AlwaysScrollableScrollPhysics() : null,
-        padding: EdgeInsets.fromLTRB(12, widget.topInset + 10, 12, 10),
+        padding: EdgeInsets.fromLTRB(
+          12,
+          widget.topInset + 10,
+          12,
+          10 + widget.bottomInset,
+        ),
         itemCount: rows.length + tail + (hasOlder ? 1 : 0),
         // Preserve state in cards when the reversed list shifts.
         findChildIndexCallback: (key) {
@@ -256,9 +268,14 @@ class _TranscriptViewState extends State<TranscriptView> {
 /// Stand-in bubbles for a chat with nothing on the phone yet, laid out like
 /// the transcript that replaces them.
 class TranscriptSkeleton extends StatelessWidget {
-  const TranscriptSkeleton({super.key, required this.topInset});
+  const TranscriptSkeleton({
+    super.key,
+    required this.topInset,
+    this.bottomInset = 0,
+  });
 
   final double topInset;
+  final double bottomInset;
 
   @override
   Widget build(BuildContext context) {
@@ -291,7 +308,12 @@ class TranscriptSkeleton extends StatelessWidget {
           return ListView(
             reverse: true,
             physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(12, topInset + 10, 12, 10),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              topInset + 10,
+              12,
+              10 + bottomInset,
+            ),
             children: [
               Padding(
                 padding: EdgeInsets.only(bottom: gap),

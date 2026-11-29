@@ -472,47 +472,66 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
     );
   }
 
-  Widget _otherRequests() => ListenableBuilder(
-    listenable: _homeFeed,
-    builder: (context, _) {
-      if (!store.connected) return const SizedBox.shrink();
-      final updates =
-          Roster(
-                store.bots,
-                store.rooms,
-                _homeFeed.last,
-                queued: store.queued,
-                quiet: store.quietWaits,
-              ).updates
-              .where(
-                (update) =>
-                    update.kind == UpdateKind.needsYou &&
-                    update.row.thread != null &&
-                    update.row.thread != chat.thread,
-              )
-              .toList();
-      if (updates.isEmpty) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => _showOtherRequests(updates),
-            style: TextButton.styleFrom(backgroundColor: softSurface(context)),
-            icon: const Icon(Icons.notifications_active_outlined, size: 18),
-            label: Text(
-              tr(
-                '다른 대화 ${updates.length}개가 답을 기다려요',
-                updates.length == 1
-                    ? '1 other chat is waiting for your answer'
-                    : '${updates.length} other chats are waiting for your answer',
-              ),
-            ),
-          ),
+  /// Other chats waiting on the person's answer, for the chip over the
+  /// newest rows.
+  List<RosterUpdate> _waitingElsewhere() {
+    if (!store.connected || store.viewingSearch) return const [];
+    return Roster(
+          store.bots,
+          store.rooms,
+          _homeFeed.last,
+          queued: store.queued,
+          quiet: store.quietWaits,
+        ).updates
+        .where(
+          (update) =>
+              update.kind == UpdateKind.needsYou &&
+              update.row.thread != null &&
+              update.row.thread != chat.thread,
+        )
+        .toList();
+  }
+
+  /// The chip's height: one line of its label at the person's text size.
+  double _chipHeight(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    final line =
+        MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 14) *
+        (style?.height ?? 1.43);
+    return max(40.0, line + 16);
+  }
+
+  Widget _otherRequests(List<RosterUpdate> updates, double height) {
+    final scheme = Theme.of(context).colorScheme;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton.icon(
+        onPressed: () => _showOtherRequests(updates),
+        // Raised and outlined like the name in the header, so it reads as
+        // apart from the bubbles it floats over.
+        style: TextButton.styleFrom(
+          backgroundColor: scheme.surfaceContainerLow,
+          side: BorderSide(color: scheme.outlineVariant),
+          elevation: 2,
+          shadowColor: scheme.shadow,
+          fixedSize: Size.fromHeight(height),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: VisualDensity.standard,
         ),
-      );
-    },
-  );
+        icon: const Icon(Icons.notifications_active_outlined, size: 18),
+        label: Text(
+          tr(
+            '다른 대화 ${updates.length}개가 답을 기다려요',
+            updates.length == 1
+                ? '1 other chat is waiting for your answer'
+                : '${updates.length} other chats are waiting for your answer',
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
 
   Future<void> _export() async {
     if (exporting) return;
@@ -890,43 +909,63 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
                   ),
                 ],
                 Expanded(
-                  child: Stack(
-                    children: [
-                      _transcript(
-                        context,
-                        busy,
-                        warning == null ? topInset : 0,
-                      ),
-                      if (_awaitingPage)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: LinearProgressIndicator(
-                            minHeight: 2,
-                            backgroundColor: Colors.transparent,
-                            semanticsLabel: tr(
-                              '대화를 불러오고 있어요',
-                              'Loading the chat',
-                            ),
+                  child: ListenableBuilder(
+                    listenable: _homeFeed,
+                    builder: (context, _) {
+                      final waiting = _waitingElsewhere();
+                      final chip = _chipHeight(context);
+                      // The chip floats over the newest rows, so the list
+                      // keeps room under them and its end stays above it.
+                      final inset = waiting.isEmpty
+                          ? 0.0
+                          : max(chip, kMinInteractiveDimension) + 4;
+                      return Stack(
+                        children: [
+                          _transcript(
+                            context,
+                            busy,
+                            warning == null ? topInset : 0,
+                            inset,
                           ),
-                        ),
-                      if (farFromLatest && !store.viewingSearch)
-                        Positioned(
-                          right: 14,
-                          bottom: 10,
-                          child: FloatingActionButton.small(
-                            heroTag: null,
-                            tooltip: tr('최신 메시지로', 'Jump to latest'),
-                            onPressed: () => scroll.animateTo(
-                              0,
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeOut,
+                          if (_awaitingPage)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: LinearProgressIndicator(
+                                minHeight: 2,
+                                backgroundColor: Colors.transparent,
+                                semanticsLabel: tr(
+                                  '대화를 불러오고 있어요',
+                                  'Loading the chat',
+                                ),
+                              ),
                             ),
-                            child: const Icon(Icons.keyboard_arrow_down),
-                          ),
-                        ),
-                    ],
+                          if (farFromLatest && !store.viewingSearch)
+                            Positioned(
+                              right: 14,
+                              bottom: 10 + inset,
+                              child: FloatingActionButton.small(
+                                heroTag: null,
+                                tooltip: tr('최신 메시지로', 'Jump to latest'),
+                                onPressed: () => scroll.animateTo(
+                                  0,
+                                  duration: const Duration(milliseconds: 300),
+                                  curve: Curves.easeOut,
+                                ),
+                                child: const Icon(Icons.keyboard_arrow_down),
+                              ),
+                            ),
+                          if (waiting.isNotEmpty)
+                            Positioned(
+                              left: 10,
+                              right: 10,
+                              bottom: 4,
+                              child: _otherRequests(waiting, chip),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 if (store.viewingSearch)
@@ -944,7 +983,6 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
                     ),
                   )
                 else ...[
-                  _otherRequests(),
                   BotExchangeStrip(
                     store: store,
                     chat: chat,
@@ -986,7 +1024,12 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
     return (rows: [?last], leaf: null);
   }
 
-  Widget _transcript(BuildContext context, bool busy, double topInset) {
+  Widget _transcript(
+    BuildContext context,
+    bool busy,
+    double topInset,
+    double bottomInset,
+  ) {
     final searching = store.viewingSearch;
     final opening =
         loading && (!identical(store.active, chat) || store.transcript.isEmpty);
@@ -995,11 +1038,12 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
       chat: chat,
       controller: scroll,
       topInset: topInset,
+      bottomInset: bottomInset,
       preview: opening ? _known() : null,
       busy: busy,
       empty: Center(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(24, topInset + 24, 24, 24),
+          padding: EdgeInsets.fromLTRB(24, topInset + 24, 24, 24 + bottomInset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

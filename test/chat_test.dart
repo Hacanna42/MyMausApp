@@ -1677,6 +1677,77 @@ https://example.org/article#heading
     }
   });
 
+  testWidgets('the newest message stays clear of the other-chats chip', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
+    final store = _QuietWorkspace([
+      for (var i = 0; i < 40; i++) user('m$i', null, i),
+    ]);
+    store.bots = {
+      'other': {
+        'id': 'other',
+        'name': '다른 봇',
+        'tasks': [
+          {'threadId': 'other-thread', 'activity': 'waiting-on-you'},
+        ],
+      },
+    };
+    addTearDown(store.dispose);
+    final newest = find.byWidgetPredicate(
+      (widget) => widget is MessageRow && widget.message['id'] == 'm39',
+    );
+    final chip = find.ancestor(
+      of: find.text('다른 대화 1개가 답을 기다려요'),
+      matching: find.byType(TextButton),
+    );
+    final jump = find.byTooltip('최신 메시지로');
+
+    // A cover screen, a phone with large text and a wide pane.
+    for (final (size, scale) in [
+      (const Size(300, 620), 1.0),
+      (const Size(360, 720), 2.0),
+      (const Size(1000, 760), 1.0),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: mausTheme(Brightness.light),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: ChatPage(store: store, chat: chat),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(chip, findsOneWidget);
+      final label = tester.widget<Text>(find.text('다른 대화 1개가 답을 기다려요'));
+      expect(label.maxLines, 1);
+      expect(label.overflow, TextOverflow.ellipsis);
+      final top = tester.getRect(chip).top;
+      expect(tester.getRect(newest).bottom, lessThanOrEqualTo(top));
+
+      // Scrolled back, the jump button sits above the chip and lands the
+      // newest message above it too.
+      for (var i = 0; i < 3; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, 500));
+        await tester.pumpAndSettle();
+      }
+      expect(jump, findsOneWidget);
+      expect(tester.getRect(jump).bottom, lessThanOrEqualTo(top));
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+      expect(jump, findsNothing);
+      expect(tester.getRect(newest).bottom, lessThanOrEqualTo(top));
+    }
+  });
+
   testWidgets('saving a message edit leaves the conversation mounted', (
     tester,
   ) async {
