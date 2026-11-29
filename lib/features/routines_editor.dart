@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../app_language.dart';
 import '../protocol.dart';
+import '../ui_common.dart' show keepWords;
 import 'routines_book.dart';
 import 'routines_rules.dart';
 
@@ -304,26 +305,30 @@ class _RoutineEditorState extends State<RoutineEditor> {
         _Footer(
           !cloudChecked
               ? tr(
-                  '클라우드 컴퓨터를 쓸 수 있는지 확인하는 중이에요…',
+                  keepWords('클라우드 컴퓨터를 쓸 수 있는지 확인하는 중이에요…'),
                   'Checking whether a cloud computer is available…',
                 )
               : runOn == 'maus'
               ? tr(
-                  '연결된 컴퓨터에서 이 봇의 모델과 컴퓨터 설정으로 실행해요.',
+                  keepWords('연결된 컴퓨터에서 이 봇의 모델과 컴퓨터 설정으로 실행해요.'),
                   "Runs on the connected computer with this bot's model and computer settings.",
                 )
               : cloud != null && cloudReady(cloud!.$1, cloud!.$2, engine)
               ? tr(
-                  '봇의 모델이 클라우드 컴퓨터를 써서 실행해요. 실행할 때마다 클라우드 컴퓨터가 켜져요. 예약이 시작되려면 OpenMausBot이 켜져 있어야 해요.',
+                  keepWords(
+                    '봇의 모델이 클라우드 컴퓨터를 써서 실행해요. 실행할 때마다 클라우드 컴퓨터가 켜져요. 예약이 시작되려면 OpenMausBot이 켜져 있어야 해요.',
+                  ),
                   "The bot's model runs it on a cloud computer, which turns on for each run. OpenMausBot needs to be on for scheduled runs to start.",
                 )
               : cloud == null
               ? tr(
-                  '클라우드 컴퓨터 상태를 확인할 수 없어요.',
+                  keepWords('클라우드 컴퓨터 상태를 확인할 수 없어요.'),
                   "Can't check the cloud computer right now.",
                 )
               : tr(
-                  '클라우드 선택은 유지되지만, 컴퓨터에 클라우드 컴퓨터가 준비되고 이 봇의 모델이 컴퓨터를 쓸 수 있어야 실행돼요.',
+                  keepWords(
+                    '클라우드 선택은 유지되지만, 컴퓨터에 클라우드 컴퓨터가 준비되고 이 봇의 모델이 컴퓨터를 쓸 수 있어야 실행돼요.',
+                  ),
                   "Cloud stays selected, but it only runs once the computer has a cloud computer ready and this bot's model can use a computer.",
                 ),
         ),
@@ -350,11 +355,15 @@ class _RoutineEditorState extends State<RoutineEditor> {
         _Footer(
           draft.kind == ScheduleKind.interval
               ? tr(
-                  '실행할 때마다 새로운 맥락으로 시작하고 결과는 한 대화에 모여요. 이전 실행이 아직 진행 중이면 다음 실행은 건너뛰어요.',
+                  keepWords(
+                    '실행할 때마다 새로운 맥락으로 시작하고 결과는 한 대화에 모여요. 이전 실행이 아직 진행 중이면 다음 실행은 건너뛰어요.',
+                  ),
                   'Each run starts fresh, and the results collect in one chat. If the last run is still going, the next one is skipped.',
                 )
               : tr(
-                  '실행할 때마다 새로운 맥락으로 시작하고 결과는 한 대화에 모여요. 시간은 연결된 컴퓨터의 시간대를 따라요.',
+                  keepWords(
+                    '실행할 때마다 새로운 맥락으로 시작하고 결과는 한 대화에 모여요. 시간은 연결된 컴퓨터의 시간대를 따라요.',
+                  ),
                   "Each run starts fresh, and the results collect in one chat. Times follow the connected computer's time zone.",
                 ),
         ),
@@ -380,7 +389,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
         ),
         _Footer(
           tr(
-            '선택 사항이에요. 멈춘 실행만 끝내고, 루틴이 얼마나 자주 시작하는지는 바꾸지 않아요.',
+            keepWords('선택 사항이에요. 멈춘 실행만 끝내고, 루틴이 얼마나 자주 시작하는지는 바꾸지 않아요.'),
             "Optional. This only stops a run that goes too long; it doesn't change how often the routine starts.",
           ),
         ),
@@ -399,7 +408,9 @@ class _RoutineEditorState extends State<RoutineEditor> {
         return [
           _Footer(
             tr(
-              '새 버전의 OpenMausBot에서 만든 일정이에요. 저장하려면 위에서 다른 일정 방식을 골라 주세요.',
+              keepWords(
+                '새 버전의 OpenMausBot에서 만든 일정이에요. 저장하려면 위에서 다른 일정 방식을 골라 주세요.',
+              ),
               'This schedule was made in a newer version of OpenMausBot. To save, pick a different schedule type above.',
             ),
           ),
@@ -522,7 +533,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
               draft.original?['endsAt'] != null)
             _Footer(
               tr(
-                '컴퓨터에서 정한 요일·시간대·종료 날짜 제한은 그대로 유지돼요.',
+                keepWords('컴퓨터에서 정한 요일·시간대·종료 날짜 제한은 그대로 유지돼요.'),
                 'Day, time window and end date limits set on the computer stay as they are.',
               ),
             ),

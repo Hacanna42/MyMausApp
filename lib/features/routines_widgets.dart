@@ -145,7 +145,7 @@ Future<bool> confirmDelete(
       ),
       content: Text(
         tr(
-          '앞으로의 실행이 모두 취소돼요. 지난 실행 기록은 남아 있어요.',
+          keepWords('앞으로의 실행이 모두 취소돼요. 지난 실행 기록은 남아 있어요.'),
           'All upcoming runs are canceled. Past runs stay in the history.',
         ),
       ),

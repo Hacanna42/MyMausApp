@@ -62,7 +62,7 @@ class RoutineDetailPage extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                   child: Text(
                     tr(
-                      '아직 실행 기록이 없어요. 예약한 시간이 되거나 지금 실행하면 여기에 남아요.',
+                      keepWords('아직 실행 기록이 없어요. 예약한 시간이 되거나 지금 실행하면 여기에 남아요.'),
                       'No runs yet. They show up here when the scheduled time comes or you run it now.',
                     ),
                     style: TextStyle(color: scheme.onSurfaceVariant),

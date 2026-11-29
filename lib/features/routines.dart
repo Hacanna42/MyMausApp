@@ -158,7 +158,7 @@ class _RoutinesPageState extends State<RoutinesPage> {
             ],
             if (!scoped && _section == 2 && book.loaded)
               if (book.webhooksListed && book.webhooks.isEmpty)
-                ListTile(title: Text(tr('등록된 웹훅이 없어요.', 'No webhooks yet.')))
+                ListTile(title: Text(tr('아직 외부 연결이 없어요.', 'No webhooks yet.')))
               else
                 ..._webhooks(context),
             if ((scoped || _section == 1) && recent.isNotEmpty) ...[
@@ -179,7 +179,8 @@ class _RoutinesPageState extends State<RoutinesPage> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   refresh,
-                  if (!book.unavailable)
+                  // With none yet, the empty state below offers the one button.
+                  if (!book.unavailable && groups.isNotEmpty)
                     FilledButton.tonalIcon(
                       onPressed: _create,
                       icon: const Icon(Icons.add),
@@ -214,7 +215,9 @@ class _RoutinesPageState extends State<RoutinesPage> {
             refresh,
           ],
         ),
-        floatingActionButton: book.unavailable || (!scoped && _section != 0)
+        // With none yet, the empty state offers the one button instead.
+        floatingActionButton:
+            book.unavailable || groups.isEmpty || (!scoped && _section != 0)
             ? null
             : FloatingActionButton.extended(
                 onPressed: _create,
@@ -236,7 +239,7 @@ class _RoutinesPageState extends State<RoutinesPage> {
                             labels: [
                               tr('일정', 'Schedules'),
                               tr('실행 기록', 'Run history'),
-                              tr('웹훅', 'Webhooks'),
+                              tr('외부 연결', 'Webhooks'),
                             ],
                             selected: _section,
                             onSelected: (index) =>
@@ -254,31 +257,29 @@ class _RoutinesPageState extends State<RoutinesPage> {
   );
 
   List<Widget> _webhooks(BuildContext context) {
-    final note = tr(
-      '웹훅은 컴퓨터에서만 관리할 수 있어요.',
-      'You can manage webhooks only on the computer.',
-    );
+    const note = '외부 연결은 컴퓨터에서만 관리할 수 있어요.';
+    const noteEn = 'You can manage webhooks only on the computer.';
     final style = TextStyle(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
     if (!book.webhooksListed) {
       return [
-        SectionLabel(tr('웹훅', 'Webhooks')),
+        SectionLabel(tr('외부 연결', 'Webhooks')),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text(note, style: style),
+          child: Text(tr(keepWords(note), noteEn), style: style),
         ),
       ];
     }
     if (book.webhooks.isEmpty) return const [];
     return [
-      SectionLabel(tr('웹훅', 'Webhooks')),
+      SectionLabel(tr('외부 연결', 'Webhooks')),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
         child: Text(
           tr(
-            '외부 서비스가 요청을 보내면 봇이 실행돼요. $note',
-            'A bot runs when an outside service sends a request. $note',
+            keepWords('외부 서비스가 요청을 보내면 봇이 실행돼요. $note'),
+            'A bot runs when an outside service sends a request. $noteEn',
           ),
           style: style,
         ),
@@ -400,7 +401,7 @@ class _WebhookTile extends StatelessWidget {
             ? scheme.primary
             : scheme.onSurfaceVariant,
       ),
-      title: Text(field(hook, 'name') ?? tr('웹훅', 'Webhook')),
+      title: Text(field(hook, 'name') ?? tr('외부 연결', 'Webhook')),
       subtitle: Text(
         [
           botName(store, bot),
@@ -425,7 +426,7 @@ class _WebhookTile extends StatelessWidget {
               openRun(context, store, {
                 'botId': bot,
                 'threadId': thread,
-                'routineName': field(hook, 'name') ?? tr('웹훅', 'Webhook'),
+                'routineName': field(hook, 'name') ?? tr('외부 연결', 'Webhook'),
               }),
             )
           : null,
@@ -484,7 +485,7 @@ class _Empty extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           tr(
-            '매일 아침 브리핑이나 매주 보고서처럼 반복되는 일을 봇에게 맡겨 보세요.',
+            keepWords('매일 아침 브리핑이나 매주 보고서처럼 반복되는 일을 봇에게 맡겨 보세요.'),
             'Hand a bot the things you do again and again, like a morning briefing or a weekly report.',
           ),
           textAlign: TextAlign.center,

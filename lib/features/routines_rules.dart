@@ -852,7 +852,7 @@ String statusLabel(String? status) => switch (status) {
 };
 
 String triggerLabel(Json run) => switch (field(run, 'triggerSource')) {
-  'webhook' => tr('웹훅', 'Webhook'),
+  'webhook' => tr('외부 연결로 실행', 'Webhook run'),
   'manual' => tr('직접 실행', 'Manual run'),
   'schedule' => tr('예약 실행', 'Scheduled run'),
   _ =>

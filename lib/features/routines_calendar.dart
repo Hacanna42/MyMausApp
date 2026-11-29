@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_language.dart';
 import '../protocol.dart';
+import '../ui_common.dart' show keepWords;
 import '../workspace.dart';
 import 'routines_book.dart';
 import 'routines_detail.dart';
@@ -152,7 +153,11 @@ class _RoutineCalendarPageState extends State<RoutineCalendarPage> {
                   : items.isEmpty
                   ? Center(
                       child: Text(
-                        tr('이 날은 예정된 루틴이 없어요.', 'No routines on this day.'),
+                        tr(
+                          keepWords('이 날은 예정된 루틴이 없어요.'),
+                          'No routines on this day.',
+                        ),
+                        textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     )

@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mymausbot/app_language.dart';
 import 'package:mymausbot/features/routines.dart';
 import 'package:mymausbot/features/routines_book.dart';
 import 'package:mymausbot/features/routines_rules.dart';
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/settings/app_skin.dart';
+import 'package:mymausbot/ui_common.dart';
 import 'package:mymausbot/workspace.dart';
 
 List<String> runs(String expression, String after, [int count = 3]) =>
@@ -252,7 +254,7 @@ void main() {
       expect(durationText(const Duration(minutes: 90)), '1시간 30분');
       expect(statusLabel('waiting'), '응답 필요');
       expect(statusLabel('missed'), '놓침');
-      expect(triggerLabel({'triggerSource': 'webhook'}), '웹훅');
+      expect(triggerLabel({'triggerSource': 'webhook'}), '외부 연결로 실행');
     });
   });
 
@@ -794,7 +796,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('아직 루틴이 없어요.'), findsOneWidget);
     expectScaffoldColor();
-    await tester.tap(find.text('새 루틴'));
+    await tester.tap(find.text('새 루틴 만들기'));
     await tester.pumpAndSettle();
     expect(find.text('루틴 편집'), findsNothing);
     expectScaffoldColor();
@@ -815,6 +817,9 @@ void main() {
       'weekdays': [1, 2, 3, 4, 5],
     });
     expect(find.text('아침 브리핑'), findsOneWidget);
+    // with a routine saved, new ones come from the floating button
+    expect(find.widgetWithText(FloatingActionButton, '새 루틴'), findsOneWidget);
+    expect(find.text('새 루틴 만들기'), findsNothing);
     expect(
       tester.widget<Card>(find.byType(Card)).color,
       AppSkin.midnight.colors!.raised,
@@ -836,5 +841,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     book.dispose();
+  });
+
+  testWidgets('an empty routine list offers one button to make the first', (
+    tester,
+  ) async {
+    final store = Workspace();
+    store.bots['b1'] = {'id': 'b1', 'name': '비서'};
+    final book = RoutineBook(
+      store,
+      frames: const Stream.empty(),
+      call: (method, path, {body}) async => {
+        'routines': <Json>[],
+        'runs': <Json>[],
+        'webhooks': <Json>[],
+      },
+    );
+    addTearDown(store.dispose);
+    addTearDown(book.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoutinesPage(store: store, book: book),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('새 루틴 만들기'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(
+      find.text(keepWords('매일 아침 브리핑이나 매주 보고서처럼 반복되는 일을 봇에게 맡겨 보세요.')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('외부 연결'));
+    await tester.pumpAndSettle();
+    expect(find.text('아직 외부 연결이 없어요.'), findsOneWidget);
+    expect(find.textContaining('웹훅'), findsNothing);
+
+    // a bot's own routines tab has no button of its own above the empty state
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RoutinesPage(
+            store: store,
+            botId: 'b1',
+            book: book,
+            embedded: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('새 루틴 만들기'), findsOneWidget);
+    expect(find.text('새 루틴'), findsNothing);
+
+    appLanguage = AppLanguage.en;
+    addTearDown(() => appLanguage = AppLanguage.ko);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        home: RoutinesPage(store: store, book: book),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Webhooks'), findsOneWidget);
+    expect(find.text('Create a routine'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
   });
 }
