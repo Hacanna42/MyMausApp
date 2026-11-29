@@ -32,6 +32,11 @@ typedef PairingStoreCheck = ({
 
 const _noPairings = <SavedPairingCheck>[];
 
+/// The identity a saved computer keeps across re-pairing: the key-derived
+/// address of an encrypted pairing, or the address of a direct one. The
+/// pairing protocol names no other computer id.
+String computerId(Connection connection) => connection.origin.toString();
+
 /// One decoded snapshot used by both startup and the redacted diagnostics.
 class SavedPairings {
   const SavedPairings({
@@ -39,12 +44,33 @@ class SavedPairings {
     this.connections = const [],
     this.unreadable = const [],
     this.selected,
+    this.selectedId,
+    this.usedAt = const {},
+    this.since,
+    this.duplicates = const [],
   });
 
   final PairingStoreCheck report;
+
+  /// One per computer: rows saved twice for the same [computerId] are folded
+  /// into the one in use, or else the most recently used, at the first one's
+  /// place in the list.
   final List<Connection> connections;
   final List<Object?> unreadable;
   final Connection? selected;
+
+  /// The stored selection as written, even when no readable row matches it.
+  final String? selectedId;
+
+  /// When each computer was last used on this phone, by [computerId], in
+  /// milliseconds since the epoch. Rows saved before this was kept have none.
+  final Map<String, int> usedAt;
+
+  /// When the phone started keeping [usedAt] for computers saved before it.
+  final int? since;
+
+  /// Rows folded into another for the same computer.
+  final List<Connection> duplicates;
 
   PairingLoadIssue? get issue {
     if (report.status == PairingStoreStatus.locked) {
@@ -85,6 +111,9 @@ Future<SavedPairings> readSavedPairings(Future<String?> Function() read) async {
     final pairings = <SavedPairingCheck>[];
     final connections = <Connection>[];
     final unreadable = <Object?>[];
+    final usedAt = <String, int>{};
+    final duplicates = <Connection>[];
+    final places = <String, int>{};
     Connection? selectedConnection;
     for (final (index, value) in rows.indexed) {
       final row = object(value);
@@ -93,9 +122,29 @@ Future<SavedPairings> readSavedPairings(Future<String?> Function() read) async {
       if (connection == null) {
         unreadable.add(value);
       } else {
-        connections.add(connection);
-        if (connection.origin.toString() == selected) {
-          selectedConnection ??= connection;
+        final id = computerId(connection);
+        final used = _time(row?['usedAt']);
+        final place = places[id];
+        if (place == null) {
+          places[id] = connections.length;
+          connections.add(connection);
+          if (used != null) usedAt[id] = used;
+          if (id == selected) selectedConnection ??= connection;
+        } else {
+          // The same computer saved twice: the one in use stays, or else the
+          // one used last. Without times, the later row is the newer pairing.
+          final kept = connections[place];
+          final replace =
+              !identical(kept, selectedConnection) &&
+              (used ?? 0) >= (usedAt[id] ?? 0);
+          if (replace) {
+            duplicates.add(kept);
+            connections[place] = connection;
+          } else {
+            duplicates.add(connection);
+          }
+          // Either way the computer was last used at the latest of the two.
+          if (used != null && used > (usedAt[id] ?? 0)) usedAt[id] = used;
         }
       }
       pairings.add((
@@ -122,6 +171,10 @@ Future<SavedPairings> readSavedPairings(Future<String?> Function() read) async {
       connections: connections,
       unreadable: unreadable,
       selected: selectedConnection,
+      selectedId: selected,
+      usedAt: usedAt,
+      since: _time(config?['since']),
+      duplicates: duplicates,
     );
   } on PlatformException catch (failure) {
     final detail = '${failure.code} ${failure.message} ${failure.details}'
@@ -136,3 +189,5 @@ Future<SavedPairings> readSavedPairings(Future<String?> Function() read) async {
     return empty(PairingStoreStatus.unavailable);
   }
 }
+
+int? _time(Object? value) => value is int && value > 0 ? value : null;

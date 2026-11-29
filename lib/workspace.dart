@@ -80,6 +80,11 @@ class Workspace extends ChangeNotifier {
   final _connections = <Connection>[];
   late final List<Connection> connections = UnmodifiableListView(_connections);
   final _unreadablePairings = <Object?>[];
+  // When each saved computer was last used on this phone, by [computerId].
+  final _usedAt = <String, int>{};
+  // When this phone started keeping those times. Computers saved before then
+  // have none and count as unused from here.
+  int? _usageSince;
   PairingLoadIssue? pairingIssue;
   Connection? current;
   MausApi? _api;
@@ -173,7 +178,28 @@ class Workspace extends ChangeNotifier {
       _unreadablePairings
         ..clear()
         ..addAll(saved.unreadable);
+      _usedAt
+        ..clear()
+        ..addAll(saved.usedAt);
+      _usageSince = saved.since;
+      if (_usageSince == null &&
+          _connections.any((c) => !_usedAt.containsKey(computerId(c)))) {
+        _usageSince = DateTime.now().millisecondsSinceEpoch;
+      }
       if (saved.selected case final connection?) await _activate(connection);
+      if (saved.duplicates.isNotEmpty) {
+        // A computer saved twice keeps one row. The folded rows' cached
+        // chats go too, unless the kept row signs in the same way.
+        for (final duplicate in saved.duplicates) {
+          if (!_connections.any(
+            (c) => c.origin == duplicate.origin && c.token == duplicate.token,
+          )) {
+            await _discardCache(duplicate);
+          }
+        }
+        // Writing back now would drop a selection kept for an unreadable row.
+        if (current != null || saved.selectedId == null) await _save();
+      }
     } catch (_) {
       error = tr(
         '저장된 연결을 읽을 수 없어요. 컴퓨터를 다시 연결해 주세요.',
@@ -186,8 +212,56 @@ class Workspace extends ChangeNotifier {
     }
   }
 
-  Future<void> _save() =>
-      _pairings.save(current, _connections, _unreadablePairings);
+  Future<void> _save() => _pairings.save(
+    current,
+    _connections,
+    _unreadablePairings,
+    usedAt: _usedAt,
+    since: _usageSince,
+  );
+
+  /// When [connection]'s computer was last used on this phone, or null for
+  /// one saved before the app kept track.
+  DateTime? lastUsed(Connection connection) =>
+      switch (_usedAt[computerId(connection)]) {
+        final at? => DateTime.fromMillisecondsSinceEpoch(at),
+        null => null,
+      };
+
+  /// Saved computers other than the current one that haven't been used for
+  /// [unused]. One saved before the app kept track counts from when it began.
+  List<Connection> staleConnections({
+    Duration unused = const Duration(days: 30),
+  }) {
+    final cutoff = DateTime.now().subtract(unused).millisecondsSinceEpoch;
+    return [
+      for (final connection in _connections)
+        if (!identical(connection, current) &&
+            (_usedAt[computerId(connection)] ?? _usageSince ?? cutoff + 1) <=
+                cutoff)
+          connection,
+    ];
+  }
+
+  bool _markUsed(Connection? connection) {
+    if (connection == null) return false;
+    final id = computerId(connection);
+    if (!_connections.any((c) => computerId(c) == id)) return false;
+    _usedAt[id] = DateTime.now().millisecondsSinceEpoch;
+    return true;
+  }
+
+  // A live link counts as use too. Stored at most hourly, so a link that
+  // keeps dropping doesn't keep rewriting secure storage.
+  void _markConnected(Connection? connection) {
+    if (connection == null) return;
+    final at = _usedAt[computerId(connection)];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (at != null && now - at < const Duration(hours: 1).inMilliseconds) {
+      return;
+    }
+    if (_markUsed(connection)) unawaited(_save().catchError((Object _) {}));
+  }
 
   Future<void> pair(PairInvite invite) async {
     if (pairingIssue == PairingLoadIssue.locked ||
@@ -201,23 +275,32 @@ class Workspace extends ChangeNotifier {
     }
     final connection = await MausApi.pair(invite);
     if (_disposed) return;
-    final previous = connections
-        .where((c) => c.origin == connection.origin)
-        .firstOrNull;
+    // Pairing a saved computer again updates its row where it stands.
+    final previous = [
+      for (final c in _connections)
+        if (c.origin == connection.origin) c,
+    ];
+    final place = previous.isEmpty ? -1 : _connections.indexOf(previous.first);
     _connections.removeWhere((c) => c.origin == connection.origin);
     _unreadablePairings.removeWhere(
       (value) => field(object(value), 'origin') == connection.origin.toString(),
     );
-    _connections.add(connection);
+    if (place < 0) {
+      _connections.add(connection);
+    } else {
+      _connections.insert(place, connection);
+    }
     await _activate(connection);
-    if (previous != null && previous.token != connection.token) {
-      await _discardCache(previous);
+    _markUsed(connection);
+    for (final old in previous) {
+      if (old.token != connection.token) await _discardCache(old);
     }
     await _save();
   }
 
   Future<void> choose(Connection connection) async {
     await _activate(connection);
+    _markUsed(connection);
     await _save();
   }
 
@@ -225,6 +308,13 @@ class Workspace extends ChangeNotifier {
     final index = _connections.indexOf(old);
     if (index < 0) return;
     _connections[index] = next;
+    // A new address for the same computer keeps when it was last used.
+    final (oldId, nextId) = (computerId(old), computerId(next));
+    if (_usedAt[oldId] case final at? when oldId != nextId) {
+      _usedAt
+        ..remove(oldId)
+        ..putIfAbsent(nextId, () => at);
+    }
     if (identical(old, current)) {
       final sameTransport =
           old.origin == next.origin &&
@@ -247,16 +337,70 @@ class Workspace extends ChangeNotifier {
     await _save();
   }
 
-  Future<void> removeSavedConnection(Connection connection) async {
+  /// Forgets a saved computer. With [keepCache] its cached chats stay until
+  /// [discardRemovedCache], so an undo can bring the computer back whole.
+  Future<void> removeSavedConnection(
+    Connection connection, {
+    bool keepCache = false,
+  }) async {
     final removed = _connections.remove(connection);
     if (identical(connection, current) || current == null && removed) {
       await _activate(_connections.firstOrNull);
     } else if (!removed) {
       return;
     }
+    _forgetUse(connection);
     _changed();
-    await _discardCache(connection);
+    if (!keepCache) await _discardCache(connection);
     await _save();
+  }
+
+  /// Forgets every computer in [stale] with one write, as [staleConnections]
+  /// suggests. The current computer is never among them.
+  Future<void> removeSavedConnections(Iterable<Connection> stale) async {
+    final removed = [
+      for (final connection in stale.toList())
+        if (!identical(connection, current) && _connections.remove(connection))
+          connection,
+    ];
+    if (removed.isEmpty) return;
+    removed.forEach(_forgetUse);
+    _changed();
+    for (final connection in removed) {
+      await discardRemovedCache(connection);
+    }
+    await _save();
+  }
+
+  /// Puts back a computer just removed, at [index] in the list, with when it
+  /// was last used. Nothing changes if the computer was saved again meanwhile.
+  Future<void> restoreSavedConnection(
+    Connection connection, {
+    required int index,
+    DateTime? usedAt,
+  }) async {
+    final id = computerId(connection);
+    if (_connections.any((c) => computerId(c) == id)) return;
+    _connections.insert(index.clamp(0, _connections.length), connection);
+    if (usedAt != null) _usedAt[id] = usedAt.millisecondsSinceEpoch;
+    _changed();
+    await _save();
+  }
+
+  /// Drops the cached chats of a computer removed with `keepCache`, unless it
+  /// was saved again with the same sign-in.
+  Future<void> discardRemovedCache(Connection connection) async {
+    if (_connections.any(
+      (c) => c.origin == connection.origin && c.token == connection.token,
+    )) {
+      return;
+    }
+    await _discardCache(connection);
+  }
+
+  void _forgetUse(Connection connection) {
+    final id = computerId(connection);
+    if (!_connections.any((c) => computerId(c) == id)) _usedAt.remove(id);
   }
 
   Future<void> _discardCache(Connection connection) async {
@@ -275,6 +419,12 @@ class Workspace extends ChangeNotifier {
     _eventApi?.close();
     _eventApi = null;
     _clearRetry();
+    // The computer being left was in use until now.
+    if (current case final previous?
+        when connection == null ||
+            computerId(previous) != computerId(connection)) {
+      _markUsed(previous);
+    }
     current = connection;
     pairingIssue = null;
     pairingLinkFailure = null;
@@ -447,7 +597,10 @@ class Workspace extends ChangeNotifier {
             }
             // On resume, hello's cursor is the end of the replay buffer.
             // Advance only as each replayed frame is actually applied below.
-            if (!connected) _lastConnectedAt = DateTime.now();
+            if (!connected) {
+              _lastConnectedAt = DateTime.now();
+              _markConnected(current);
+            }
             connected = true;
             error = null;
             pairingLinkFailure = null;

@@ -100,23 +100,124 @@ class _SettingsPageState extends State<SettingsPage> {
     return false;
   }
 
-  Widget _computerRow(BuildContext context, Connection connection) => ListTile(
-    leading: const Icon(Icons.computer_outlined),
-    title: Text(connection.name),
-    subtitle: Text(
-      identical(connection, store.current)
-          ? tr(
-              '사용 중 · ${linkLabel(linkState(store))}',
-              'In use · ${linkLabel(linkState(store))}',
-            )
-          : tr('저장됨', 'Saved'),
-    ),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: () => _push(
+  Widget _computerRow(BuildContext context, Connection connection) {
+    final inUse = identical(connection, store.current);
+    final row = ListTile(
+      leading: const Icon(Icons.computer_outlined),
+      title: Text(connection.name),
+      subtitle: Text(
+        inUse
+            ? tr(
+                '사용 중 · ${linkLabel(linkState(store))}',
+                'In use · ${linkLabel(linkState(store))}',
+              )
+            : [
+                computerPlace(connection, store.connections),
+                if (store.lastUsed(connection) case final at?)
+                  lastUsedLabel(at),
+              ].join(' · '),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _push(
+        context,
+        ComputerDetailsPage(store: store, connection: connection),
+      ),
+    );
+    // The computer in use stays put; others swipe away with a moment to undo.
+    if (inUse) return row;
+    final scheme = Theme.of(context).colorScheme;
+    return Dismissible(
+      key: ObjectKey(connection),
+      direction: DismissDirection.endToStart,
+      background: ColoredBox(
+        color: scheme.error,
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 20),
+            child: Icon(Icons.delete_outline_rounded, color: scheme.onError),
+          ),
+        ),
+      ),
+      onDismissed: (_) => unawaited(_removeWithUndo(context, connection)),
+      child: row,
+    );
+  }
+
+  Future<void> _removeWithUndo(
+    BuildContext context,
+    Connection connection,
+  ) async {
+    final index = store.connections.indexOf(connection);
+    final usedAt = store.lastUsed(connection);
+    final messenger = ScaffoldMessenger.of(context);
+    final removing = store.removeSavedConnection(connection, keepCache: true);
+    messenger.hideCurrentSnackBar();
+    final closed = messenger
+        .showSnackBar(
+          SnackBar(
+            content: Text(tr('삭제했어요', 'Removed')),
+            persist: false,
+            action: SnackBarAction(
+              label: tr('되돌리기', 'Undo'),
+              onPressed: () => unawaited(
+                store
+                    .restoreSavedConnection(
+                      connection,
+                      index: index,
+                      usedAt: usedAt,
+                    )
+                    .catchError((Object _) {}),
+              ),
+            ),
+          ),
+        )
+        .closed;
+    try {
+      await removing;
+    } catch (_) {
+      // The row is gone from the list either way; the next save retries.
+    }
+    if (await closed != SnackBarClosedReason.action) {
+      await store.discardRemovedCache(connection);
+    }
+  }
+
+  Future<void> _cleanUp(BuildContext context) async {
+    final stale = store.staleConnections();
+    if (stale.isEmpty) return;
+    final count = stale.length;
+    final ok = await confirm(
       context,
-      ComputerDetailsPage(store: store, connection: connection),
-    ),
-  );
+      title: tr(
+        '오래된 컴퓨터 $count대를 지울까요?',
+        count == 1 ? 'Remove 1 old computer?' : 'Remove $count old computers?',
+      ),
+      body: tr(
+        keepWords('30일 넘게 쓰지 않은 저장된 컴퓨터예요. 다시 쓰려면 컴퓨터에서 새 페어링 코드를 받아야 해요.'),
+        'These saved computers haven\'t been used for over 30 days. To use one again, get a new pairing code from the computer.',
+      ),
+      action: tr('지우기', 'Remove'),
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      await store.removeSavedConnections(stale);
+      if (context.mounted) {
+        notice(
+          context,
+          tr(
+            '컴퓨터 $count대를 지웠어요.',
+            count == 1 ? 'Removed 1 computer.' : 'Removed $count computers.',
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        notice(context, tr('설정을 저장하지 못했어요.', 'Couldn\'t save the setting.'));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -185,11 +286,23 @@ class _SettingsPageState extends State<SettingsPage> {
       if (_section == _SettingsSection.connection)
         _SettingsGroup(
           tr('컴퓨터', 'Computers'),
+          action: store.staleConnections().isEmpty
+              ? null
+              : TextButton(
+                  onPressed: () => _cleanUp(context),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    textStyle: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  child: Text(tr('정리', 'Clean up')),
+                ),
           children: [
             if (store.current case final current?)
               _computerRow(context, current),
             if (saved.isNotEmpty)
               ExpansionTile(
+                // stays open while rows are swiped away and brought back
+                key: const PageStorageKey('saved-computers'),
                 leading: const Icon(Icons.devices_outlined),
                 title: Text(tr('저장된 다른 컴퓨터', 'Other saved computers')),
                 subtitle: Text(
@@ -591,32 +704,47 @@ class _SettingsNote extends StatelessWidget {
 }
 
 class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup(this.title, {required this.children});
+  const _SettingsGroup(this.title, {required this.children, this.action});
 
   final String title;
   final List<Widget> children;
+
+  /// A small button at the end of the title, for the whole group.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final heading = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+          if (action case final action?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 0, 0),
+              child: Row(
+                children: [
+                  Expanded(child: heading),
+                  action,
+                ],
               ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: heading,
             ),
-          ),
           SurfacePanel(
             child: ListTileTheme(
               data: ListTileTheme.of(context).copyWith(
@@ -944,4 +1072,57 @@ class _DictationLanguageTileState extends State<DictationLanguageTile> {
       },
     );
   }
+}
+
+/// Where a saved computer is reached: its host for a direct pairing, or
+/// 릴레이 for an encrypted one that goes through the relay. A port is added
+/// only when another saved computer shares the host.
+String computerPlace(Connection connection, Iterable<Connection> saved) {
+  final route = connection.encrypted;
+  final address = route == null
+      ? connection.origin
+      : route.preferred ??
+            (route.relays.isEmpty ? route.direct.firstOrNull : null);
+  if (address == null) {
+    return route != null && route.relays.isNotEmpty
+        ? tr('릴레이', 'Relay')
+        : connection.addressLabel;
+  }
+  final shared = saved.any(
+    (other) =>
+        !identical(other, connection) &&
+        other.encrypted == null &&
+        other.origin.host == address.host,
+  );
+  return shared && address.hasPort
+      ? '${address.host}:${address.port}'
+      : address.host;
+}
+
+/// When a saved computer was last used, counted in calendar days.
+String lastUsedLabel(DateTime at, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  final days =
+      (DateTime.utc(
+                today.year,
+                today.month,
+                today.day,
+              ).difference(DateTime.utc(at.year, at.month, at.day)).inHours /
+              24)
+          .round();
+  if (days <= 0) return tr('오늘 사용', 'Used today');
+  if (days == 1) return tr('어제 사용', 'Used yesterday');
+  if (days < 30) return tr('$days일 전 사용', 'Used $days days ago');
+  if (days < 365) {
+    final months = days ~/ 30;
+    return tr(
+      '$months개월 전 사용',
+      months == 1 ? 'Used a month ago' : 'Used $months months ago',
+    );
+  }
+  final years = days ~/ 365;
+  return tr(
+    '$years년 전 사용',
+    years == 1 ? 'Used a year ago' : 'Used $years years ago',
+  );
 }
