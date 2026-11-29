@@ -1665,6 +1665,26 @@ void main() {
       expect(find.text('컴퓨터 목소리로 읽기'), findsOneWidget);
       expect(find.text('받아쓰기 언어'), findsOneWidget);
       expect(find.text('자동 (기기 언어)'), findsOneWidget);
+      // the chosen language sits at the right of the row, like 색상 테마
+      final dictationRow = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, '받아쓰기 언어'),
+      );
+      expect(dictationRow.subtitle, isNull);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, '받아쓰기 언어'),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getCenter(find.text('자동 (기기 언어)')).dy,
+        moreOrLessEquals(tester.getCenter(find.text('받아쓰기 언어')).dy, epsilon: 2),
+      );
+      expect(
+        tester.getTopLeft(find.text('자동 (기기 언어)')).dx,
+        greaterThan(tester.getTopRight(find.text('받아쓰기 언어')).dx),
+      );
       await tester.tap(find.text('받아쓰기 언어'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('한국어').last);

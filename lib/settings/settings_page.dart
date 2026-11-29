@@ -898,8 +898,8 @@ class _DictationLanguageTileState extends State<DictationLanguageTile> {
     return ListTile(
       leading: const Icon(Icons.mic_none_outlined),
       title: Text(DictationCopy.languageTitle),
-      subtitle: Text(label ?? tr('불러오는 중…', 'Loading…')),
-      trailing: const Icon(Icons.chevron_right),
+      // the chosen language sits at the right, like the other choice rows
+      trailing: _SettingValue(label ?? tr('불러오는 중…', 'Loading…')),
       enabled: _value != null,
       onTap: () async {
         try {
