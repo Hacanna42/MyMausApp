@@ -14,6 +14,8 @@ import 'package:mymausbot/chat/cards_requests.dart';
 import 'package:mymausbot/connection/noise.dart';
 import 'package:mymausbot/home/roster.dart';
 import 'package:mymausbot/protocol.dart';
+import 'package:mymausbot/remote/browser_view.dart';
+import 'package:mymausbot/remote/place_preview.dart';
 import 'package:mymausbot/workspace.dart';
 import 'package:webcrypto/webcrypto.dart';
 
@@ -60,6 +62,21 @@ class _SignInApi extends MausApi {
   _SignInApi() : super(Uri.parse('http://127.0.0.1'));
 
   final requests = <({String method, String path, Json? body})>[];
+  // Browser pictures the card or its full view asked for.
+  final streams = <String>[];
+
+  @override
+  MausApi fork() => this;
+
+  @override
+  void close() {}
+
+  @override
+  Stream<EventFrame> stream(String path, Map<String, String> query) {
+    streams.add(path);
+    // Stays open without a picture, like a browser still starting.
+    return StreamController<EventFrame>().stream;
+  }
 
   @override
   Future<Json> call(
@@ -834,6 +851,13 @@ void main() {
       expect(find.text(data['instruction']!), findsOneWidget);
       expect(find.text('직접 해 주실 일이 있어요'), findsOneWidget);
       expect(find.text('로컬 VM 열기'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('로컬 VM 열기'),
+          matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('건너뛰기'), findsOneWidget);
       expect(previewLine(card), data['instruction']);
       final expired = {
@@ -846,6 +870,98 @@ void main() {
       expect(find.text('로컬 VM 열기'), findsNothing);
       expect(find.text('완료'), findsNothing);
       expect(pendingRequest(expired), isNull);
+    });
+
+    testWidgets(
+      'the browser leads until it is opened from the card, then Done',
+      (tester) async {
+        forgetOpenedSignInPlaces();
+        addTearDown(forgetOpenedSignInPlaces);
+        final store = _SignInWorkspace()..connected = true;
+        addTearDown(store.dispose);
+        const card = {
+          'id': 'si-open',
+          'kind': 'signin',
+          'signIn': {'site': 'example.test', 'place': 'browser'},
+        };
+        Finder filled(String label) => find.ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+        );
+        Finder outlined(String label) => find.ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is OutlinedButton,
+          ),
+        );
+        await pumpCard(tester, card, store: store);
+        expect(find.byType(PlacePreview), findsOneWidget);
+        expect(filled('봇의 브라우저 열기'), findsOneWidget);
+        expect(outlined('로그인 완료'), findsOneWidget);
+        // The primary action sits last, after Done.
+        expect(
+          tester.getTopLeft(find.text('봇의 브라우저 열기')).dx,
+          greaterThan(tester.getTopLeft(find.text('로그인 완료')).dx),
+        );
+
+        await tester.tap(find.text('봇의 브라우저 열기'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(BrowserViewPage), findsOneWidget);
+        // The full view watches the browser on its own.
+        expect(store.api.streams, hasLength(2));
+        await tester.pageBack();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(BrowserViewPage), findsNothing);
+        expect(filled('로그인 완료'), findsOneWidget);
+        expect(outlined('봇의 브라우저 열기'), findsOneWidget);
+        expect(
+          store.api.requests.where((r) => r.path.contains('/sign-in-cards/')),
+          isEmpty,
+        );
+
+        // The order holds for this request while the app runs.
+        await tester.pumpWidget(const SizedBox());
+        await pumpCard(tester, card, store: store);
+        expect(filled('로그인 완료'), findsOneWidget);
+        // Another request starts from the browser again.
+        await pumpCard(tester, {...card, 'id': 'si-next'}, store: store);
+        expect(filled('봇의 브라우저 열기'), findsOneWidget);
+        expect(outlined('로그인 완료'), findsOneWidget);
+
+        // Without a place to open, Done stays the main action.
+        await pumpCard(tester, {
+          'id': 'si-own',
+          'kind': 'signin',
+          'signIn': {'site': 'example.test'},
+        }, store: store);
+        expect(filled('로그인 완료'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('sign-in actions fit a folded cover screen', (tester) async {
+      forgetOpenedSignInPlaces();
+      addTearDown(forgetOpenedSignInPlaces);
+      tester.view.physicalSize = const Size(260 * 3, 600 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final store = _SignInWorkspace()..connected = true;
+      addTearDown(store.dispose);
+      for (final place in ['browser', 'vm', 'cloud']) {
+        await pumpCard(tester, {
+          'id': 'si-$place',
+          'kind': 'signin',
+          'signIn': {
+            'instruction': 'Sign in on the page that is open.',
+            'need': 'sign_in',
+            'place': place,
+          },
+        }, store: store);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets(
@@ -862,7 +978,9 @@ void main() {
         await pumpCard(tester, card, store: store, chat: room);
         await tester.tap(find.text('로그인 완료'));
         await tester.pumpAndSettle();
-        final done = store.api.requests.single;
+        final done = store.api.requests.firstWhere(
+          (request) => request.path.contains('/sign-in-cards/'),
+        );
         expect(
           (done.method, done.path),
           ('POST', '/api/bots/asking-bot/sign-in-cards/si-room/done'),

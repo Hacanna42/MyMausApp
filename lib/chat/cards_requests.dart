@@ -609,8 +609,18 @@ String signInHeader(Json signIn) => signInIsSignIn(signIn)
     ? tr('로그인이 필요해요', 'Sign-in needed')
     : tr('직접 해 주실 일이 있어요', 'Needs you to step in');
 
+// Requests whose browser or desktop was opened from their card in this app
+// session, by bot and request id. Memory only.
+final _openedPlaces = <String>{};
+
+/// Forgets which requests' places were opened, as a fresh app session would.
+@visibleForTesting
+void forgetOpenedSignInPlaces() => _openedPlaces.clear();
+
 /// "Sign in to a website" card. Done and Cancel answer the bot from the
-/// phone; a sign-in in the bot's own browser can be finished remotely.
+/// phone; a sign-in in the bot's own browser can be finished remotely. Until
+/// that place is opened from the card, opening it is the main action; after,
+/// Done is.
 class SignInCard extends StatefulWidget {
   const SignInCard({
     super.key,
@@ -631,8 +641,15 @@ class SignInCard extends StatefulWidget {
 
 class _SignInCardState extends State<SignInCard> with CardAction {
   ({MausApi api, Json fields})? _receipt;
+  bool _viewing = false;
 
   String? get _botId => _requestingBot(widget.chat, widget.message);
+
+  String? get _placeKey {
+    final bot = _botId;
+    final id = words(widget.message, 'id');
+    return bot == null || id == null ? null : '$bot\n$id';
+  }
 
   Future<void> _answer(String verb) async {
     final store = widget.store;
@@ -662,47 +679,47 @@ class _SignInCardState extends State<SignInCard> with CardAction {
   Future<void> _openPlace(String place) async {
     final api = widget.store.api;
     final bot = _botId;
-    if (api == null || bot == null) return;
+    if (api == null || bot == null || _viewing) return;
     final thread = widget.chat.thread;
     final title = tr(
       '${signInSite(widget.signIn)} 로그인',
       'Sign in to ${signInSite(widget.signIn)}',
     );
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => place == 'browser'
-            ? BrowserViewPage(
-                api: api,
-                botId: bot,
-                threadId: thread,
-                title: title,
-              )
-            : LocalVmViewPage(
-                api: api,
-                botId: bot,
-                threadId: thread,
-                surface: place == 'vm'
-                    ? DesktopSurface.localVm
-                    : DesktopSurface.remote,
-              ),
-      ),
-    );
-  }
-
-  /// The place the bot works in, live behind what opening it does.
-  Widget _placeView(String place, String label, {required bool live}) {
-    final api = widget.store.api;
-    final bot = _botId;
-    if (api == null || bot == null) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          onPressed: null,
-          icon: const Icon(Icons.open_in_browser),
-          label: Text(label),
+    final navigator = Navigator.of(context);
+    setState(() {
+      _viewing = true;
+      if (_placeKey case final key?) _openedPlaces.add(key);
+    });
+    try {
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => place == 'browser'
+              ? BrowserViewPage(
+                  api: api,
+                  botId: bot,
+                  threadId: thread,
+                  title: title,
+                )
+              : LocalVmViewPage(
+                  api: api,
+                  botId: bot,
+                  threadId: thread,
+                  surface: place == 'vm'
+                      ? DesktopSurface.localVm
+                      : DesktopSurface.remote,
+                ),
         ),
       );
+    } finally {
+      if (mounted) setState(() => _viewing = false);
     }
+  }
+
+  /// The place the bot works in, live; tapping it opens it too.
+  Widget? _placeView(String place, String label, {required bool live}) {
+    final api = widget.store.api;
+    final bot = _botId;
+    if (api == null || bot == null) return null;
     return PlacePreview(
       api: api,
       botId: bot,
@@ -714,6 +731,7 @@ class _SignInCardState extends State<SignInCard> with CardAction {
       },
       label: label,
       enabled: live,
+      paused: _viewing,
       onOpen: () => _openPlace(place),
     );
   }
@@ -739,7 +757,29 @@ class _SignInCardState extends State<SignInCard> with CardAction {
       'cloud' => tr('원격 컴퓨터 열기', 'Open the remote computer'),
       _ => null,
     };
+    final preview = open && place != null && placeLabel != null
+        ? _placeView(place, placeLabel, live: live)
+        : null;
+    // Opened once from this card, the place steps back and Done leads.
+    final visited = _openedPlaces.contains(_placeKey);
+    final openPlace = place != null && placeLabel != null
+        ? (
+            onPressed: live && widget.store.api != null
+                ? () => _openPlace(place)
+                : null,
+            icon: Icon(
+              place == 'browser'
+                  ? Icons.open_in_browser
+                  : Icons.desktop_windows_outlined,
+            ),
+            label: Text(placeLabel),
+          )
+        : null;
     final instruction = words(signIn, 'instruction');
+    final doneLabel = Text(
+      instruction == null ? tr('로그인 완료', 'Done') : tr('완료', 'Done'),
+    );
+    final done = live ? () => act(() => _answer('done')) : null;
     final error = words(signIn, 'error');
     final resumed = flag(signIn, 'resumed');
     final stopped =
@@ -793,13 +833,13 @@ class _SignInCardState extends State<SignInCard> with CardAction {
             tr('이전에 진행하던 작업은 멈췄어요.', 'The task it was working on has stopped.'),
             icon: Icons.stop_circle_outlined,
           ),
-        if (open && place != null && placeLabel != null)
-          _placeView(place, placeLabel, live: live),
+        ?preview,
         if (open && targetKnown)
           Wrap(
             spacing: 8,
             runSpacing: 4,
             alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton(
                 onPressed: live ? () => act(() => _answer('cancel')) : null,
@@ -807,13 +847,30 @@ class _SignInCardState extends State<SignInCard> with CardAction {
                   instruction == null ? tr('취소', 'Cancel') : tr('건너뛰기', 'Skip'),
                 ),
               ),
-              FilledButton.icon(
-                onPressed: live ? () => act(() => _answer('done')) : null,
-                icon: const Icon(Icons.check),
-                label: Text(
-                  instruction == null ? tr('로그인 완료', 'Done') : tr('완료', 'Done'),
+              if (openPlace != null && !visited) ...[
+                OutlinedButton.icon(
+                  onPressed: done,
+                  icon: const Icon(Icons.check),
+                  label: doneLabel,
                 ),
-              ),
+                FilledButton.icon(
+                  onPressed: openPlace.onPressed,
+                  icon: openPlace.icon,
+                  label: openPlace.label,
+                ),
+              ] else ...[
+                if (openPlace != null)
+                  OutlinedButton.icon(
+                    onPressed: openPlace.onPressed,
+                    icon: openPlace.icon,
+                    label: openPlace.label,
+                  ),
+                FilledButton.icon(
+                  onPressed: done,
+                  icon: const Icon(Icons.check),
+                  label: doneLabel,
+                ),
+              ],
             ],
           ),
         if (!resumed &&

@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../app_language.dart';
 import '../protocol.dart';
+import '../ui_common.dart';
 import 'browser_view.dart';
 import 'computer_view.dart';
 import 'local_vm_control.dart';
@@ -12,9 +14,9 @@ import 'local_vm_control.dart';
 /// Where a card shows the bot working: its own browser or a desktop.
 enum PreviewPlace { browser, localVm, remote }
 
-/// The bot's browser or desktop shown live inside a message, with what
-/// opening it does over the picture. Tapping it opens the full view; the
-/// preview only watches, so the bot's page keeps its own size.
+/// The bot's browser or desktop shown live inside a message. Tapping it opens
+/// the full view; the preview only watches, so the bot's page keeps its own
+/// size. Until a picture arrives it says whether one is on its way.
 class PlacePreview extends StatefulWidget {
   const PlacePreview({
     super.key,
@@ -25,14 +27,20 @@ class PlacePreview extends StatefulWidget {
     required this.label,
     required this.onOpen,
     this.enabled = true,
+    this.paused = false,
   });
 
   final MausApi api;
   final String botId;
   final String threadId;
   final PreviewPlace place;
+
+  /// What opening it does, read out by screen readers.
   final String label;
   final bool enabled;
+
+  /// Rests while the full view is open from somewhere else on the card.
+  final bool paused;
 
   /// Opens the full view; the preview pauses until it closes.
   final Future<void> Function() onOpen;
@@ -56,6 +64,7 @@ class _PlacePreviewState extends State<PlacePreview>
 
   bool get _watching =>
       widget.enabled &&
+      !widget.paused &&
       !_away &&
       !_opening &&
       !(widget.place == PreviewPlace.browser && browserViewOpen(widget.botId));
@@ -81,7 +90,8 @@ class _PlacePreviewState extends State<PlacePreview>
         old.botId != widget.botId ||
         old.threadId != widget.threadId ||
         old.place != widget.place ||
-        old.enabled != widget.enabled) {
+        old.enabled != widget.enabled ||
+        old.paused != widget.paused) {
       _stop();
       if (old.botId != widget.botId ||
           old.threadId != widget.threadId ||
@@ -200,8 +210,10 @@ class _PlacePreviewState extends State<PlacePreview>
     final scheme = Theme.of(context).colorScheme;
     final frame = _feed?.frame ?? _frame;
     final icon = widget.place == PreviewPlace.browser
-        ? Icons.open_in_browser
+        ? Icons.language
         : Icons.desktop_windows_outlined;
+    final empty = _failed || !widget.enabled;
+    final quiet = scheme.onSurfaceVariant;
     return Semantics(
       button: true,
       enabled: widget.enabled,
@@ -212,7 +224,7 @@ class _PlacePreviewState extends State<PlacePreview>
         child: AspectRatio(
           aspectRatio: 16 / 10,
           child: Material(
-            color: scheme.surfaceContainerHighest,
+            color: softSurface(context, strength: .065),
             child: InkWell(
               onTap: widget.enabled ? _open : null,
               child: Stack(
@@ -227,58 +239,67 @@ class _PlacePreviewState extends State<PlacePreview>
                     )
                   else
                     Center(
-                      child: _failed || !widget.enabled
-                          ? Icon(
-                              icon,
-                              size: 40,
-                              color: scheme.onSurfaceVariant.withValues(
-                                alpha: .4,
-                              ),
-                            )
-                          : SizedBox.square(
-                              dimension: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: .5,
-                                ),
-                              ),
-                            ),
-                    ),
-                  // The picture is dimmed a little so the label reads on it.
-                  ColoredBox(color: Colors.black.withValues(alpha: .18)),
-                  Center(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .55),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        child: Row(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(icon, size: 18, color: Colors.white),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                widget.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
+                            if (empty)
+                              Icon(
+                                icon,
+                                size: 28,
+                                color: quiet.withValues(alpha: .6),
+                              )
+                            else
+                              SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: quiet.withValues(alpha: .7),
                                 ),
                               ),
+                            const SizedBox(height: 10),
+                            Text(
+                              keepWords(
+                                empty
+                                    ? tr(
+                                        '아직 보여 줄 화면이 없어요',
+                                        'Nothing to show yet',
+                                      )
+                                    : tr('화면을 불러오는 중…', 'Loading the screen…'),
+                              ),
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(
+                                context,
+                              ).textTheme.bodySmall?.copyWith(color: quiet),
                             ),
                           ],
                         ),
                       ),
                     ),
-                  ),
+                  // A small corner mark says the picture opens bigger.
+                  if (widget.enabled)
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surface.withValues(alpha: .92),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: scheme.outlineVariant),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.open_in_full,
+                            size: 16,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -381,12 +402,22 @@ class _BrowserFeed extends ChangeNotifier {
     });
   }
 
+  void _expecting() {
+    if (!failed) return;
+    failed = false;
+    notifyListeners();
+  }
+
   void _onEvent(EventFrame event) {
     final data = event.data;
     switch (event.event) {
       case 'ready':
         _viewer = field(data, 'viewerId');
         _lastViewer = _viewer ?? _lastViewer;
+        _expecting();
+      case 'waiting':
+        // The browser is busy or still starting; its picture is on its way.
+        _expecting();
       case 'frame':
         try {
           final bytes = base64Decode(field(data, 'data') ?? '');
