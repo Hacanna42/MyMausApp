@@ -442,18 +442,21 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Roster _roster() => Roster(
+    store.bots,
+    store.rooms,
+    feed.last,
+    requests: feed.openRequests,
+    queued: store.queued,
+    quiet: store.quietWaits,
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([store, feed]),
     builder: (context, _) {
       final state = linkState(store, downSince: _downSince);
-      final roster = Roster(
-        store.bots,
-        store.rooms,
-        feed.last,
-        queued: store.queued,
-        quiet: store.quietWaits,
-      );
+      final roster = _roster();
       return LayoutBuilder(
         builder: (context, constraints) {
           final hinge = splitHinge(context, constraints.maxWidth);
@@ -638,8 +641,13 @@ class _HomePageState extends State<HomePage> {
           : _HomeActions(
               store: store,
               updates: updates,
-              onUpdates: () =>
-                  showUpdatesSheet(context, store, updates, open: _open),
+              onUpdates: () => showUpdatesSheet(
+                context,
+                store,
+                () => _roster().updates,
+                open: _open,
+                feed: feed,
+              ),
               onWalkie: () => showWalkiePicker(context, store),
               onCreate: () => _create(names),
             ),
@@ -800,7 +808,7 @@ class _HomePageState extends State<HomePage> {
                     '${section.rows.length}',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.error,
+                      color: waitingTone(Theme.of(context).colorScheme),
                     ),
                   ),
                   _ when section.key.startsWith('section:') && query.isEmpty =>
@@ -1098,7 +1106,7 @@ class _RosterCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: small ? 11 : 12,
                         color: row.needsYou
-                            ? scheme.error
+                            ? waitingTone(scheme)
                             : scheme.onSurfaceVariant,
                       ),
                     ),
@@ -1234,7 +1242,7 @@ class RosterTile extends StatelessWidget {
                                     fontSize: 14,
                                     height: 1.3,
                                     color: row.needsYou
-                                        ? scheme.error
+                                        ? waitingTone(scheme)
                                         : strong
                                         ? scheme.onSurface
                                         : scheme.onSurfaceVariant,
@@ -1270,7 +1278,11 @@ class _Status extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (row.needsYou) {
-      return Icon(Icons.error_outline, size: 18, color: scheme.error);
+      return Icon(
+        Icons.notifications_active_outlined,
+        size: 18,
+        color: waitingTone(scheme),
+      );
     }
     if (row.working) {
       return const SizedBox.square(
@@ -1433,7 +1445,7 @@ class _HomeActions extends StatelessWidget {
                                       : parts,
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: needs > 0
-                                        ? scheme.error
+                                        ? waitingTone(scheme)
                                         : scheme.onSurface,
                                   ),
                                 ),

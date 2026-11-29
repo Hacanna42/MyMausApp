@@ -303,6 +303,7 @@ class WorkStatusSync {
         store.bots,
         store.rooms,
         feed.last,
+        requests: feed.openRequests,
         quiet: store.quietWaits,
       ).updates) {
         final row = update.row;
@@ -310,10 +311,7 @@ class WorkStatusSync {
         if (thread == null || row.id.isEmpty) continue;
         final status = switch (update.kind) {
           UpdateKind.working => tr('작업 중이에요', 'Working'),
-          UpdateKind.needsYou when _waiting => _waitingFor(
-            feed.last[thread],
-            room: row.room,
-          ),
+          UpdateKind.needsYou when _waiting => _waitingFor(row),
           _ => null,
         };
         if (status == null) continue;
@@ -341,16 +339,12 @@ class WorkStatusSync {
     if (!applied && identical(_sent, next)) _sent = null;
   }
 
-  String _waitingFor(Json? message, {bool room = false}) {
-    final need = switch (pendingRequest(message)) {
-      PendingRequest.approval => tr('승인이 필요해요', 'Waiting for your OK'),
-      PendingRequest.question => tr('질문에 답해 주세요', 'Answer a question'),
-      PendingRequest.signIn => tr('로그인이 필요해요', 'Wants you to sign in'),
-      PendingRequest.protectedInput => tr('입력이 필요해요', 'Needs your input'),
-      null => tr('응답을 기다려요', 'Waiting for your reply'),
-    };
+  String _waitingFor(RosterRow row) {
+    final need = requestAsk(row.request, message: row.requestMessage);
     // A room's row names the room, so the status names the asking bot.
-    final asker = room ? field(object(message?['from']), 'name') : null;
+    final asker = row.room
+        ? field(object(row.requestMessage?['from']), 'name')
+        : null;
     return asker == null ? need : '$asker · $need';
   }
 

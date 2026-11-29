@@ -13,6 +13,9 @@ import '../workspace.dart';
 import 'bot_avatar_image.dart';
 import 'roster.dart';
 
+/// The color of "your turn": an accent that asks, not the red of a failure.
+Color waitingTone(ColorScheme scheme) => scheme.tertiary;
+
 /// Connection state of the selected computer.
 enum LinkState {
   none,

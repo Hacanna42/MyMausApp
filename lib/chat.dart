@@ -451,12 +451,13 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
     }
   }
 
-  Future<void> _showOtherRequests(List<RosterUpdate> updates) {
+  Future<void> _showOtherRequests() {
     final api = store.api;
     return showUpdatesSheet(
       context,
       store,
-      updates,
+      _waitingElsewhere,
+      feed: _homeFeed,
       open: (row) async {
         final thread = row.thread;
         if (!mounted || !identical(api, store.api) || thread == null) return;
@@ -480,6 +481,7 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
           store.bots,
           store.rooms,
           _homeFeed.last,
+          requests: _homeFeed.openRequests,
           queued: store.queued,
           quiet: store.quietWaits,
         ).updates
@@ -506,7 +508,7 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: TextButton.icon(
-        onPressed: () => _showOtherRequests(updates),
+        onPressed: _showOtherRequests,
         // Raised and outlined like the name in the header, so it reads as
         // apart from the bubbles it floats over.
         style: TextButton.styleFrom(

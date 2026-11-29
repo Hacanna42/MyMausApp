@@ -36,6 +36,14 @@ class _SplitWorkspace extends Workspace {
   }
 }
 
+/// A workspace whose live stream the test writes.
+class _FrameWorkspace extends Workspace {
+  final sent = StreamController<Json>.broadcast();
+
+  @override
+  Stream<Json> get frames => sent.stream;
+}
+
 class _StatusWorkspace extends Workspace {
   DateTime? retryAt;
   var retries = 0;
@@ -490,7 +498,7 @@ void main() {
         ('a', 't-a'),
         ('f', 't-f2'),
       ]);
-      expect(attention.first.line, '배포할까요?');
+      expect(attention.first.line, '질문에 답해 주세요 · 배포할까요?');
       expect(attention.last.detail, '보고서');
       expect(attention.last.line, '답을 기다리고 있어요');
     });
@@ -574,11 +582,49 @@ void main() {
       expect(
         {for (final update in updates) update.row.thread: update.summary},
         {
-          't-a': '승인 필요 · 파일 변경 · 대기 메시지 1개',
+          't-a': '승인이 필요해요 · 파일 변경 · 대기 메시지 1개',
           't-other': '작업 중… · 대기 메시지 2개',
-          't-private': '보안 정보 입력 필요',
-          't-plain': '승인 필요',
+          't-private': 'API 키가 필요해요',
+          't-plain': '승인이 필요해요',
         },
+      );
+    });
+
+    test('a request the bot wrote on after still says what it needs', () {
+      final secret = {
+        'id': 'key',
+        'at': 1,
+        'kind': 'secret',
+        'text': 'value should stay private',
+        'secret': {'target': 'customSecret', 'label': 'Stripe 키'},
+      };
+      final after = {'id': 'note', 'at': 2, 'role': 'bot', 'text': '키를 넣어 주세요'};
+      Roster waiting(String activity) => Roster(
+        {'l': bot('l', activity: activity)},
+        {},
+        {'t-l': after},
+        requests: {'t-l': secret},
+      );
+      final row = waiting('waiting-on-you').attention.single;
+      expect(row.request, PendingRequest.protectedInput);
+      expect(row.line, 'API 키가 필요해요 · Stripe 키');
+      expect(waiting('waiting-on-you').updates.single.summary, row.line);
+      // Once the bot stops waiting, a remembered request is not a reason.
+      expect(waiting('idle').attention, isEmpty);
+      expect(
+        Roster(
+          {'s': bot('s', activity: 'waiting-on-you')},
+          {},
+          {'t-s': after},
+          requests: {
+            't-s': {
+              'id': 'login',
+              'kind': 'sign-in',
+              'signIn': {'site': '시험 사이트'},
+            },
+          },
+        ).attention.single.line,
+        '로그인해 주세요 · 시험 사이트 로그인',
       );
     });
 
@@ -643,6 +689,128 @@ void main() {
       expect(displayable({'kind': 'activity'}), isFalse);
       expect(displayable({'kind': 'digest'}), isFalse);
     });
+  });
+
+  group('home feed', () {
+    test('a patch to an earlier line keeps the newer reply in view', () async {
+      final store = _FrameWorkspace();
+      addTearDown(store.dispose);
+      final feed = HomeFeed(store);
+      addTearDown(feed.dispose);
+      final mine = {
+        'id': 'ask',
+        'at': 10,
+        'role': 'user',
+        'kind': 'text',
+        'text': 'CI 다시 봐 줘',
+      };
+      final reply = {
+        'id': 'reply',
+        'at': 11,
+        'role': 'bot',
+        'kind': 'text',
+        'text': '고쳐서 올렸어요',
+      };
+      for (final frame in [
+        {'kind': 'message', 'threadId': 't', 'message': mine},
+        {'kind': 'message', 'threadId': 't', 'message': reply},
+        {
+          'kind': 'message',
+          'threadId': 't',
+          'message': {...reply, 'kind': 'digest', 'id': 'receipt', 'at': 12},
+        },
+        {
+          'kind': 'message.patch',
+          'threadId': 't',
+          'message': {...mine, 'requestPending': false},
+        },
+      ]) {
+        store.sent.add(frame);
+      }
+      await pumpEventQueue();
+      expect(feed.last['t']?['id'], 'reply');
+      expect(previewLine(feed.last['t']), '고쳐서 올렸어요');
+
+      store.sent.add({
+        'kind': 'message.patch',
+        'threadId': 't',
+        'message': {...reply, 'text': '고쳐서 올렸고 CI도 통과했어요'},
+      });
+      await pumpEventQueue();
+      expect(previewLine(feed.last['t']), '고쳐서 올렸고 CI도 통과했어요');
+    });
+
+    test('remembers an open request until it is settled', () async {
+      final store = _FrameWorkspace();
+      addTearDown(store.dispose);
+      final feed = HomeFeed(store);
+      addTearDown(feed.dispose);
+      final secret = {
+        'id': 'key',
+        'at': 1,
+        'kind': 'secret',
+        'secret': {'target': 'customSecret', 'label': 'Stripe 키'},
+      };
+      store.sent
+        ..add({'kind': 'message', 'threadId': 't', 'message': secret})
+        ..add({
+          'kind': 'message',
+          'threadId': 't',
+          'message': {'id': 'note', 'at': 2, 'role': 'bot', 'text': '부탁해요'},
+        });
+      await pumpEventQueue();
+      expect(feed.last['t']?['id'], 'note');
+      expect(feed.openRequests['t']?['id'], 'key');
+
+      store.sent.add({
+        'kind': 'message.patch',
+        'threadId': 't',
+        'message': {
+          ...secret,
+          'secret': {...object(secret['secret'])!, 'provided': true},
+        },
+      });
+      await pumpEventQueue();
+      expect(feed.openRequests, isEmpty);
+      expect(feed.last['t']?['id'], 'note');
+    });
+  });
+
+  test('rows hidden in the updates sheet stay put as undo lines', () {
+    RosterUpdate update(UpdateKind kind, String thread, {int at = 1}) =>
+        RosterUpdate(
+          kind,
+          RosterRow(
+            item: bot(thread),
+            room: false,
+            thread: thread,
+            name: thread,
+            at: at,
+            needsYou: kind == UpdateKind.needsYou,
+          ),
+        );
+    final opened = [
+      update(UpdateKind.needsYou, 'a'),
+      update(UpdateKind.needsYou, 'b'),
+      update(UpdateKind.working, 'c'),
+    ];
+    final hiddenKey = opened[0].row.waitKey;
+    // Hidden, "a" stops waiting and turns up as unread; a new reply lands
+    // in "c".
+    final now = [
+      update(UpdateKind.needsYou, 'b'),
+      update(UpdateKind.needsYou, 'd'),
+      update(UpdateKind.toReview, 'a'),
+      update(UpdateKind.toReview, 'c', at: 2),
+    ];
+    final shown = withHidden(opened, now, {hiddenKey});
+    expect(shown.map((u) => (u.kind, u.row.thread)), [
+      (UpdateKind.needsYou, 'a'),
+      (UpdateKind.needsYou, 'b'),
+      (UpdateKind.needsYou, 'd'),
+      (UpdateKind.toReview, 'c'),
+    ]);
+    expect(withHidden(opened, now, {}), same(now));
   });
 
   group('helpers', () {

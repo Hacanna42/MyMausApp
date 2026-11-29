@@ -431,117 +431,27 @@ Future<void> showWalkiePicker(BuildContext context, Workspace store) async {
 }
 
 /// Everything that needs you, is working, or has something new.
+/// The updates sheet. It follows [updates] while open, and refreshes [feed]
+/// once so a reply that slipped past the live stream still shows.
 Future<void> showUpdatesSheet(
   BuildContext context,
   Workspace store,
-  List<RosterUpdate> updates, {
+  List<RosterUpdate> Function() updates, {
   required Future<void> Function(RosterRow) open,
+  HomeFeed? feed,
 }) async {
+  if (feed != null) unawaited(feed.refresh().catchError((Object _) {}));
+  final opened = updates();
   final chosen = await _sheet<RosterRow>(
     context,
-    (sheet) {
-      final theme = Theme.of(sheet);
-      final scheme = theme.colorScheme;
-      final colors = theme.extension<SkinColors>();
-      final groups = {
-        for (final kind in UpdateKind.values)
-          kind: updates.where((u) => u.kind == kind).toList(),
-      };
-      void close() => Navigator.pop(sheet);
-      return SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr('업데이트', 'Updates'),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        if (updates.isNotEmpty)
-                          Text(
-                            tr(
-                              '${updates.length}개 대화',
-                              updates.length == 1
-                                  ? '1 chat'
-                                  : '${updates.length} chats',
-                            ),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                      ],
-                    ),
-                  ),
-                  Semantics(
-                    container: true,
-                    button: true,
-                    label: tr('업데이트 창 닫기', 'Close updates'),
-                    onTap: close,
-                    excludeSemantics: true,
-                    child: IconButton(
-                      tooltip: tr('닫기', 'Close'),
-                      onPressed: close,
-                      icon: const Icon(Icons.close),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                children: [
-                  if (updates.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-                      child: Column(
-                        spacing: 8,
-                        children: [
-                          const Icon(Icons.done_all, size: 32),
-                          Text(
-                            tr('나를 기다리는 게 없어요', "Nothing's waiting on you"),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          ),
-                          Text(
-                            tr(
-                              '답을 기다리거나 작업 중인 대화와 새 답장이 여기에 표시돼요.',
-                              'Chats waiting for you or working, and new replies, show up here.',
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  for (final MapEntry(key: kind, value: rows) in groups.entries)
-                    if (rows.isNotEmpty)
-                      // Rows hidden here stay as an undo line until it closes.
-                      ListenableBuilder(
-                        listenable: store,
-                        builder: (sheet, _) => _updateSection(
-                          sheet,
-                          store,
-                          kind,
-                          rows,
-                          colors?.panel ?? scheme.surfaceContainerLow,
-                        ),
-                      ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+    (sheet) => ListenableBuilder(
+      listenable: Listenable.merge([store, ?feed]),
+      builder: (sheet, _) => _updatesBody(
+        sheet,
+        store,
+        withHidden(opened, updates(), store.quietWaits),
+      ),
+    ),
     animation: MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
         : const AnimationStyle(
@@ -551,6 +461,147 @@ Future<void> showUpdatesSheet(
   );
   if (chosen == null || !context.mounted) return;
   await open(chosen);
+}
+
+/// [now], plus rows hidden since the sheet opened: they stay as an undo line
+/// in their place until it closes, and nowhere else.
+List<RosterUpdate> withHidden(
+  List<RosterUpdate> opened,
+  List<RosterUpdate> now,
+  Set<String> quiet,
+) {
+  final hidden = {
+    for (final update in opened)
+      if (update.kind == UpdateKind.needsYou &&
+          quiet.contains(update.row.waitKey))
+        update.row.thread: update,
+  };
+  if (hidden.isEmpty) return now;
+  final waiting = {
+    for (final update in now)
+      if (update.kind == UpdateKind.needsYou) update.row.thread: update,
+  };
+  final out = <RosterUpdate>[];
+  final placed = <String?>{};
+  for (final update in opened) {
+    if (update.kind != UpdateKind.needsYou) continue;
+    final thread = update.row.thread;
+    if ((hidden[thread] ?? waiting[thread]) case final shown?
+        when placed.add(thread)) {
+      out.add(shown);
+    }
+  }
+  for (final update in now) {
+    final thread = update.row.thread;
+    if (!placed.contains(thread) && !hidden.containsKey(thread)) {
+      out.add(update);
+    }
+  }
+  return out;
+}
+
+Widget _updatesBody(
+  BuildContext sheet,
+  Workspace store,
+  List<RosterUpdate> updates,
+) {
+  final theme = Theme.of(sheet);
+  final scheme = theme.colorScheme;
+  final colors = theme.extension<SkinColors>();
+  final groups = {
+    for (final kind in UpdateKind.values)
+      kind: updates.where((u) => u.kind == kind).toList(),
+  };
+  void close() => Navigator.pop(sheet);
+  return SafeArea(
+    top: false,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('업데이트', 'Updates'),
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    if (updates.isNotEmpty)
+                      Text(
+                        tr(
+                          '${updates.length}개 대화',
+                          updates.length == 1
+                              ? '1 chat'
+                              : '${updates.length} chats',
+                        ),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+              Semantics(
+                container: true,
+                button: true,
+                label: tr('업데이트 창 닫기', 'Close updates'),
+                onTap: close,
+                excludeSemantics: true,
+                child: IconButton(
+                  tooltip: tr('닫기', 'Close'),
+                  onPressed: close,
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              if (updates.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                  child: Column(
+                    spacing: 8,
+                    children: [
+                      const Icon(Icons.done_all, size: 32),
+                      Text(
+                        tr('나를 기다리는 게 없어요', "Nothing's waiting on you"),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(
+                        tr(
+                          '답을 기다리거나 작업 중인 대화와 새 답장이 여기에 표시돼요.',
+                          'Chats waiting for you or working, and new replies, show up here.',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              for (final MapEntry(key: kind, value: rows) in groups.entries)
+                if (rows.isNotEmpty)
+                  _updateSection(
+                    sheet,
+                    store,
+                    kind,
+                    rows,
+                    colors?.panel ?? scheme.surfaceContainerLow,
+                  ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 Widget _updateSection(
@@ -565,7 +616,7 @@ Widget _updateSection(
     UpdateKind.needsYou => (
       tr('나를 기다려요', 'Your turn'),
       Icons.notifications_active_outlined,
-      scheme.error,
+      waitingTone(scheme),
     ),
     UpdateKind.working => (
       tr('작업 중', 'Working'),

@@ -44,6 +44,7 @@ class HomeWidgetSync {
         store.bots,
         store.rooms,
         feed.last,
+        requests: feed.openRequests,
         quiet: store.quietWaits,
       ).updates) {
         switch (update.kind) {

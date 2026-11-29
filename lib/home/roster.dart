@@ -28,6 +28,9 @@ class HomeFeed extends ChangeNotifier {
 
   /// Newest displayable message per thread id.
   Map<String, Json> last = {};
+
+  /// Open request per thread id, kept when the bot writes on after it.
+  Map<String, Json> openRequests = {};
   List<String> sections = [];
 
   void _watch() {
@@ -39,6 +42,7 @@ class HomeFeed extends ChangeNotifier {
     _online = online;
     if (changed) {
       last = {};
+      openRequests = {};
       sections = [];
       _notify();
     }
@@ -51,22 +55,37 @@ class HomeFeed extends ChangeNotifier {
     final api = store.api;
     if (api == null) return;
     final before = last;
+    final beforeOpen = openRequests;
     final result = await api.call('GET', '/api/bots', query: {'messages': '3'});
     if (!identical(api, store.api) || _disposed) return;
     final next = <String, Json>{};
+    final open = {...openRequests};
     for (final row in [
       ...objects(result['bots']),
       ...objects(result['groups']),
     ]) {
       final thread = field(row, 'threadId');
-      final shown = objects(row['messages']).where(displayable).lastOrNull;
-      if (thread != null &&
-          shown != null &&
-          identical(before[thread], last[thread])) {
+      if (thread == null) continue;
+      final messages = objects(row['messages']);
+      final shown = messages.where(displayable).lastOrNull;
+      if (shown != null && identical(before[thread], last[thread])) {
         next[thread] = shown;
+      }
+      if (identical(beforeOpen[thread], openRequests[thread])) {
+        final request = messages
+            .where((message) => pendingRequest(message) != null)
+            .lastOrNull;
+        if (request != null) {
+          open[thread] = request;
+        } else if (messages.any(
+          (message) => message['id'] == open[thread]?['id'],
+        )) {
+          open.remove(thread);
+        }
       }
     }
     last = {...last, ...next};
+    openRequests = open;
     sections = [
       for (final name in (result['sections'] as List? ?? const []))
         if (name is String && name.trim().isNotEmpty) name,
@@ -81,14 +100,29 @@ class HomeFeed extends ChangeNotifier {
         final message = object(frame['message']);
         if (thread == null || message == null) return;
         final previous = last[thread];
+        final request = openRequests[thread];
+        final notice = request != null && request['id'] == message['id']
+            ? {...request, ...message}
+            : message;
+        final asking = pendingRequest(notice) != null;
+        final requestChanged =
+            asking || (request != null && request['id'] == message['id']);
+        if (requestChanged) {
+          openRequests = asking
+              ? {...openRequests, thread: notice}
+              : ({...openRequests}..remove(thread));
+        }
         if (previous != null && previous['id'] == message['id']) {
           last = {
             ...last,
             thread: {...previous, ...message},
           };
-        } else if (displayable(message)) {
+        } else if (displayable(message) &&
+            (_number(message['at']) ?? 0) >= (_number(previous?['at']) ?? 0)) {
+          // A patch to an earlier line (the person's own message, marked
+          // answered) must not push the bot's newer reply out of the preview.
           last = {...last, thread: message};
-        } else {
+        } else if (!requestChanged) {
           return;
         }
         _notify();
@@ -159,6 +193,28 @@ PendingRequest? pendingRequest(Json? message) {
       : PendingRequest.approval;
 }
 
+/// What the person has to do for an open request, said as the task.
+String requestAsk(PendingRequest? request, {Json? message}) =>
+    switch (request) {
+      PendingRequest.approval => tr('승인이 필요해요', 'Needs your OK'),
+      PendingRequest.question => tr('질문에 답해 주세요', 'Answer a question'),
+      PendingRequest.signIn => tr('로그인해 주세요', 'Sign in needed'),
+      PendingRequest.protectedInput
+          when field(object(message?['secret']), 'target') == 'email' =>
+        tr('메일 계정 연결이 필요해요', 'Needs your mail account'),
+      PendingRequest.protectedInput => tr('API 키가 필요해요', 'Needs an API key'),
+      null => tr('답을 기다리고 있어요', 'Waiting for your answer'),
+    };
+
+/// The request's own words beside [requestAsk]: what it is for.
+String? requestLine(Json? message) {
+  if (message?['kind'] == 'secret') {
+    return field(object(message?['secret']), 'label');
+  }
+  final line = previewLine(message);
+  return _fixedCardTitles.contains(line) ? null : line;
+}
+
 /// One line of what a conversation last said.
 String? previewLine(Json? message) {
   if (message == null) return null;
@@ -205,6 +261,7 @@ class RosterRow {
     this.working = false,
     this.needsYou = false,
     this.request,
+    this.requestMessage,
     this.queuedCount = 0,
   });
 
@@ -223,6 +280,9 @@ class RosterRow {
   final bool working;
   final bool needsYou;
   final PendingRequest? request;
+
+  /// The message holding [request], which may sit behind later lines.
+  final Json? requestMessage;
   final int queuedCount;
 
   String get id => field(item, 'id') ?? '';
@@ -278,20 +338,8 @@ class RosterUpdate {
   final RosterRow row;
 
   String get summary {
-    final label = switch (row.request) {
-      PendingRequest.approval => tr('승인 필요', 'Needs approval'),
-      PendingRequest.question => tr('질문', 'Question'),
-      PendingRequest.signIn => tr('로그인 필요', 'Needs sign-in'),
-      PendingRequest.protectedInput => tr('보안 정보 입력 필요', 'Needs private info'),
-      null => null,
-    };
-    final line = row.line;
     return [
-      if (kind == UpdateKind.needsYou && label != null) label,
-      if (kind == UpdateKind.needsYou &&
-          row.request != PendingRequest.protectedInput &&
-          !(label != null && _fixedCardTitles.contains(line)))
-        line ?? tr('답을 기다리고 있어요', 'Waiting for your answer'),
+      if (kind == UpdateKind.needsYou) row.line ?? requestAsk(row.request),
       if (kind == UpdateKind.working) tr('작업 중…', 'Working…'),
       if (kind == UpdateKind.toReview)
         row.line ?? tr('새 메시지가 있어요', 'New messages'),
@@ -317,6 +365,7 @@ class Roster {
     Map<String, Json> bots,
     Map<String, Json> rooms,
     this.last, {
+    this.requests = const {},
     this.queued = const {},
     this.quiet = const {},
   }) : bots = bots.values.where((bot) => bot['hidden'] != true).toList(),
@@ -325,6 +374,9 @@ class Roster {
   final List<Json> bots;
   final List<Json> rooms;
   final Map<String, Json> last;
+
+  /// Open requests by thread, from [HomeFeed.openRequests].
+  final Map<String, Json> requests;
   final Map<String, List<Json>> queued;
 
   /// Waiting rows the person hid, by [RosterRow.waitKey].
@@ -404,9 +456,17 @@ class Roster {
     for (final MapEntry(key: thread, value: task) in tasks.entries) {
       if (task['archivedAt'] != null) continue;
       final message = last[thread];
-      final request = pendingRequest(message);
       final waiting =
           task['activity'] ?? (thread == active ? item['activity'] : null);
+      // A request the bot wrote on after still names what it waits for, as
+      // long as the bot says it is waiting.
+      final asking = pendingRequest(message) != null
+          ? message
+          : waiting == 'waiting-on-you' &&
+                pendingRequest(requests[thread]) != null
+          ? requests[thread]
+          : null;
+      final request = pendingRequest(asking);
       final at = _number(message?['at']) ?? _number(task['updatedAt']);
       final needsYou =
           (request != null || waiting == 'waiting-on-you') &&
@@ -426,8 +486,11 @@ class Roster {
         thread: thread,
         name: name,
         detail: title == name ? null : title,
-        line: needsYou && request == null
-            ? tr('답을 기다리고 있어요', 'Waiting for your answer')
+        line: needsYou
+            ? [
+                requestAsk(request, message: asking),
+                if (request != null) ?requestLine(asking),
+              ].join(' · ')
             : previewLine(message),
         at: at,
         unread:
@@ -440,6 +503,7 @@ class Roster {
                 (room ? roomWorking(item) : botWorking(item))),
         needsYou: needsYou,
         request: request,
+        requestMessage: asking,
         queuedCount: queued[thread]?.length ?? 0,
       );
     }
