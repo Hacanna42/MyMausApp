@@ -676,6 +676,25 @@ class _SignInCardState extends State<SignInCard> with CardAction {
     }
   }
 
+  /// Whether the request still waits on the person, as the chat knows it now:
+  /// it may be answered from its open view, this card or elsewhere.
+  bool _stillPending() {
+    final store = widget.store;
+    final receipt = _receipt;
+    if (receipt != null && identical(receipt.api, store.api)) return false;
+    var signIn = widget.signIn;
+    final id = words(widget.message, 'id');
+    if (store.active?.thread == widget.chat.thread) {
+      for (final message in store.messages) {
+        if (field(message, 'id') == id) {
+          signIn = signInPayload(message) ?? signIn;
+          break;
+        }
+      }
+    }
+    return signInPending(signIn);
+  }
+
   Future<void> _openPlace(String place) async {
     final api = widget.store.api;
     final bot = _botId;
@@ -699,6 +718,16 @@ class _SignInCardState extends State<SignInCard> with CardAction {
                   botId: bot,
                   threadId: thread,
                   title: title,
+                  finish: words(widget.message, 'id') == null
+                      ? null
+                      : PlaceFinish(
+                          label: signInIsSignIn(widget.signIn)
+                              ? tr('로그인 다 했어요', "I'm signed in")
+                              : tr('다 했어요', "I'm done"),
+                          pending: _stillPending,
+                          done: () => _answer('done'),
+                          changes: widget.store,
+                        ),
                 )
               : LocalVmViewPage(
                   api: api,

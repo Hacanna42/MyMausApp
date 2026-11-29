@@ -75,6 +75,29 @@ void endLiveStream(StreamSubscription<EventFrame>? events, MausApi? api) {
 
 /// The bot's built-in browser, live: frames stream in over SSE, taps, scrolls
 /// and typing go back as browser actions once the person takes control.
+/// A request the person finishes from inside the view, such as a sign-in
+/// card's Done. The view offers it while [pending] holds and closes once
+/// [done] has answered it.
+class PlaceFinish {
+  const PlaceFinish({
+    required this.label,
+    required this.pending,
+    required this.done,
+    this.changes,
+  });
+
+  final String label;
+
+  /// Whether the request still waits on the person, read on each build.
+  final bool Function() pending;
+
+  /// Answers the request; a failure is shown and the view stays open.
+  final Future<void> Function() done;
+
+  /// Fires when [pending] may have changed.
+  final Listenable? changes;
+}
+
 class BrowserViewPage extends StatefulWidget {
   const BrowserViewPage({
     super.key,
@@ -82,12 +105,16 @@ class BrowserViewPage extends StatefulWidget {
     required this.botId,
     required this.threadId,
     this.title,
+    this.finish,
   });
 
   final MausApi api;
   final String botId;
   final String threadId;
   final String? title;
+
+  /// Set only when opened from a request that this view can finish.
+  final PlaceFinish? finish;
 
   @override
   State<BrowserViewPage> createState() => _BrowserViewPageState();
@@ -124,6 +151,7 @@ class _BrowserViewPageState extends State<BrowserViewPage>
   // How the view sat before typing zoomed in, while it still follows the tap.
   (double, Offset)? _beforeTyping;
   bool _follow = false;
+  bool _finishing = false;
   double _wheel = 0;
   int _attempt = 0;
   // Tries in a row that ended before a frame came, and the next one.
@@ -505,6 +533,41 @@ class _BrowserViewPageState extends State<BrowserViewPage>
     _follow = false;
   });
 
+  Future<void> _finish(PlaceFinish finish) async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
+    try {
+      await finish.done();
+      if (mounted) Navigator.of(context).maybePop();
+    } catch (failure) {
+      if (mounted) {
+        notice(context, readable(failure));
+        setState(() => _finishing = false);
+      }
+    }
+  }
+
+  /// The request's own Done, offered while it still waits on the person.
+  Widget _finishButton(PlaceFinish finish) => ListenableBuilder(
+    listenable: finish.changes ?? Listenable.merge(const []),
+    builder: (context, _) {
+      if (!finish.pending()) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: FilledButton.icon(
+          onPressed: _finishing ? null : () => _finish(finish),
+          icon: _finishing
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.check),
+          label: Text(finish.label),
+        ),
+      );
+    },
+  );
+
   void _zoomToggle() {
     final at = _doubleTapAt;
     if (at == null || _page.isEmpty) return;
@@ -730,6 +793,8 @@ class _BrowserViewPageState extends State<BrowserViewPage>
                 ),
               ),
             ),
+            if (widget.finish case final finish? when !typing)
+              _finishButton(finish),
             if (typing)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,

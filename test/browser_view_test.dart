@@ -472,4 +472,118 @@ void main() {
     expect(clicks, hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a request opened here is finished from the view, which closes', (
+    tester,
+  ) async {
+    final api = _BrowserApi();
+    addTearDown(api.close);
+    addTearDown(api.liveFrames.close);
+    final pending = ValueNotifier(true);
+    addTearDown(pending.dispose);
+    var answers = 0;
+    Object? failure;
+    final finish = PlaceFinish(
+      label: '로그인 다 했어요',
+      pending: () => pending.value,
+      changes: pending,
+      done: () async {
+        answers++;
+        if (failure case final error?) throw error;
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => BrowserViewPage(
+                  api: api,
+                  botId: 'qa',
+                  threadId: 'qa-thread',
+                  finish: finish,
+                ),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    api.liveFrames
+      ..add(const EventFrame({'viewerId': 'test-viewer'}, null, 'ready'))
+      ..add(
+        const EventFrame(
+          {
+            'seq': 1,
+            'metadata': {'deviceWidth': 400, 'deviceHeight': 300},
+            'data':
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8'
+                '/x8AAwMCAO+a16sAAAAASUVORK5CYII=',
+          },
+          null,
+          'frame',
+        ),
+      );
+    await tester.pumpAndSettle();
+    final done = find.text('로그인 다 했어요');
+    expect(done, findsOneWidget);
+    // Answered somewhere else meanwhile, it is no longer offered.
+    pending.value = false;
+    await tester.pump();
+    expect(done, findsNothing);
+    pending.value = true;
+    await tester.pump();
+    expect(done, findsOneWidget);
+
+    // A failed answer keeps the view open to try again.
+    failure = const ApiError(503);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(answers, 1);
+    expect(find.byType(BrowserViewPage), findsOneWidget);
+    expect(
+      tester
+          .widget<ButtonStyleButton>(
+            find.ancestor(
+              of: done,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is FilledButton,
+              ),
+            ),
+          )
+          .enabled,
+      isTrue,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    failure = null;
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(answers, 2);
+    expect(find.byType(BrowserViewPage), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('a view opened from elsewhere has nothing to finish', (
+    tester,
+  ) async {
+    final api = _BrowserApi();
+    addTearDown(api.close);
+    addTearDown(api.liveFrames.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BrowserViewPage(api: api, botId: 'qa', threadId: 'qa-thread'),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('로그인 다 했어요'), findsNothing);
+    expect(find.byIcon(Icons.check), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

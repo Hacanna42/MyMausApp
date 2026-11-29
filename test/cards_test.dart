@@ -941,6 +941,83 @@ void main() {
       },
     );
 
+    testWidgets('a sign-in is finished from inside the bot\'s browser', (
+      tester,
+    ) async {
+      forgetOpenedSignInPlaces();
+      addTearDown(forgetOpenedSignInPlaces);
+      final store = _SignInWorkspace()..connected = true;
+      addTearDown(store.dispose);
+      const card = {
+        'id': 'si-view',
+        'kind': 'signin',
+        'signIn': {'site': 'example.test', 'place': 'browser'},
+      };
+      Future<void> openView() async {
+        await tester.tap(find.text('봇의 브라우저 열기'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(BrowserViewPage), findsOneWidget);
+      }
+
+      await pumpCard(tester, card, store: store);
+      await openView();
+      await tester.tap(find.text('로그인 다 했어요'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      // The same answer as the card's Done, then back to the chat.
+      final done = store.api.requests.single;
+      expect(
+        (done.method, done.path),
+        ('POST', '/api/bots/b1/sign-in-cards/si-view/done'),
+      );
+      expect(done.body, {'threadId': 't1'});
+      expect(find.byType(BrowserViewPage), findsNothing);
+      expect(find.text('example.test에 로그인했어요.'), findsOneWidget);
+      expect(find.text('봇의 브라우저 열기'), findsNothing);
+
+      // A request already answered, though its card was drawn before, is not
+      // offered again in the view.
+      store
+        ..active = bot
+        ..messages = [
+          {
+            ...card,
+            'id': 'si-late',
+            'signIn': {
+              'site': 'example.test',
+              'place': 'browser',
+              'done': true,
+            },
+          },
+        ];
+      await pumpCard(tester, {...card, 'id': 'si-late'}, store: store);
+      await openView();
+      expect(find.text('로그인 다 했어요'), findsNothing);
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      // Another step handed over is finished as just done.
+      store.active = null;
+      await pumpCard(tester, {
+        'id': 'si-step',
+        'kind': 'signin',
+        'signIn': {
+          'instruction': 'Solve the check on the open page.',
+          'need': 'captcha',
+          'place': 'browser',
+        },
+      }, store: store);
+      await openView();
+      expect(find.text('로그인 다 했어요'), findsNothing);
+      expect(find.text('다 했어요'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('sign-in actions fit a folded cover screen', (tester) async {
       forgetOpenedSignInPlaces();
       addTearDown(forgetOpenedSignInPlaces);
