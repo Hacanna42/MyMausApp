@@ -212,7 +212,9 @@ String? requestLine(Json? message) {
     return field(object(message?['secret']), 'label');
   }
   final line = previewLine(message);
-  return _fixedCardTitles.contains(line) ? null : line;
+  if (!_fixedCardTitles.contains(line)) return line;
+  // A stock title says nothing; the subtitle carries the actual question.
+  return previewLine({'text': field(object(message?['card']), 'subtitle')});
 }
 
 /// One line of what a conversation last said.

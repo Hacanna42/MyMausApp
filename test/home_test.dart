@@ -550,6 +550,7 @@ void main() {
               {'threadId': 't-other', 'busy': true},
               {'threadId': 't-private'},
               {'threadId': 't-plain'},
+              {'threadId': 't-asks'},
             ],
           ),
         },
@@ -562,6 +563,14 @@ void main() {
           't-plain': {
             'kind': 'options',
             'card': {'requestType': 'permission', 'title': 'Approval needed'},
+          },
+          't-asks': {
+            'kind': 'options',
+            'card': {
+              'requestType': 'question',
+              'title': 'Your bot has a question',
+              'subtitle': 'Which flight should I hold?',
+            },
           },
           't-private': {
             'kind': 'secret',
@@ -586,6 +595,7 @@ void main() {
           't-other': '작업 중… · 대기 메시지 2개',
           't-private': 'API 키가 필요해요',
           't-plain': '승인이 필요해요',
+          't-asks': '질문에 답해 주세요 · Which flight should I hold?',
         },
       );
     });
