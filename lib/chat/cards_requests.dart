@@ -599,6 +599,16 @@ String signInSite(Json signIn) =>
     safeLink(field(signIn, 'url'))?.host ??
     tr('웹사이트', 'the website');
 
+/// A sign-in, as opposed to another step handed to the person: a site
+/// sign-in, or a hand-off whose `need` is `sign_in`.
+bool signInIsSignIn(Json signIn) =>
+    words(signIn, 'instruction') == null || field(signIn, 'need') == 'sign_in';
+
+/// The card's header, the same before and after it is answered.
+String signInHeader(Json signIn) => signInIsSignIn(signIn)
+    ? tr('로그인이 필요해요', 'Sign-in needed')
+    : tr('직접 해 주실 일이 있어요', 'Needs you to step in');
+
 /// "Sign in to a website" card. Done and Cancel answer the bot from the
 /// phone; a sign-in in the bot's own browser can be finished remotely.
 class SignInCard extends StatefulWidget {
@@ -748,11 +758,7 @@ class _SignInCardState extends State<SignInCard> with CardAction {
     return CardFrame(
       request: true,
       icon: Icons.login,
-      label: instruction != null
-          ? tr('직접 진행 요청', 'Your turn')
-          : open
-          ? tr('로그인 필요', 'Waiting for sign-in')
-          : tr('로그인', 'Sign-in'),
+      label: signInHeader(signIn),
       tone: open ? cardAmber : Theme.of(context).colorScheme.outline,
       children: [
         CardTitle(

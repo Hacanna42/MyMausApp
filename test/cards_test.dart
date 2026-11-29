@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mymausbot/app_language.dart';
 import 'package:mymausbot/chat/cards.dart';
 import 'package:mymausbot/chat/cards_approval.dart';
 import 'package:mymausbot/chat/cards_question.dart';
@@ -787,9 +788,41 @@ void main() {
         'signIn': {'site': 'github.com'},
       });
       expect(find.text('github.com 로그인'), findsOneWidget);
+      expect(find.text('로그인이 필요해요'), findsOneWidget);
       expect(find.textContaining('컴퓨터의 브라우저에서'), findsOneWidget);
       expect(signInState({'site': 'x', 'done': true}), 'x에 로그인했어요.');
       expect(signInState({'site': 'x', 'cancelled': true}), 'x 로그인을 취소했어요.');
+
+      // The header reads the same once the request is answered.
+      await pumpCard(tester, {
+        'id': 'si1',
+        'kind': 'sign-in',
+        'signIn': {'site': 'github.com', 'done': true},
+      });
+      expect(find.text('로그인이 필요해요'), findsOneWidget);
+    });
+
+    test('sign-in hand-offs are named for what they ask', () {
+      expect(signInHeader({'site': 'x'}), '로그인이 필요해요');
+      const handoff = {'instruction': 'Sign in to GitHub on the open page.'};
+      expect(signInHeader({...handoff, 'need': 'sign_in'}), '로그인이 필요해요');
+      expect(
+        signInHeader({...handoff, 'need': 'sign_in', 'done': true}),
+        '로그인이 필요해요',
+      );
+      expect(signInHeader({...handoff, 'need': 'captcha'}), '직접 해 주실 일이 있어요');
+      expect(signInHeader(handoff), '직접 해 주실 일이 있어요');
+      expect(
+        signInHeader({...handoff, 'need': 'payment', 'expired': true}),
+        '직접 해 주실 일이 있어요',
+      );
+      appLanguage = AppLanguage.en;
+      addTearDown(() => appLanguage = AppLanguage.ko);
+      expect(signInHeader({'site': 'x'}), 'Sign-in needed');
+      expect(
+        signInHeader({...handoff, 'need': 'other'}),
+        'Needs you to step in',
+      );
     });
 
     testWidgets('handoff opens its VM and hides actions after expiry', (
@@ -799,6 +832,7 @@ void main() {
       const card = {'id': 'si1', 'kind': 'signin', 'signIn': data};
       await pumpCard(tester, card);
       expect(find.text(data['instruction']!), findsOneWidget);
+      expect(find.text('직접 해 주실 일이 있어요'), findsOneWidget);
       expect(find.text('로컬 VM 열기'), findsOneWidget);
       expect(find.text('건너뛰기'), findsOneWidget);
       expect(previewLine(card), data['instruction']);
@@ -807,6 +841,7 @@ void main() {
         'signIn': {...data, 'expired': true},
       };
       await pumpCard(tester, expired);
+      expect(find.text('직접 해 주실 일이 있어요'), findsOneWidget);
       expect(find.text('응답 시간이 지나 요청이 닫혔어요.'), findsOneWidget);
       expect(find.text('로컬 VM 열기'), findsNothing);
       expect(find.text('완료'), findsNothing);
