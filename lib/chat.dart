@@ -72,6 +72,9 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
   String? highlighted;
   final focusKey = GlobalKey();
   Timer? _fade;
+
+  /// The room the list keeps under its newest row for the floating chip.
+  double _endInset = 0;
   PageRoute<dynamic>? _observedRoute;
   late final _ownsHomeFeed = widget.homeFeed == null;
   late final _homeFeed = widget.homeFeed ?? HomeFeed(store);
@@ -224,6 +227,22 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
           alignment: alignment,
           duration: const Duration(milliseconds: 300),
         );
+        // The list is reversed, so alignment 0 sets the row's end on the
+        // bottom edge, under the chip that floats there; lift it clear.
+        if (alignment == 0 && mounted && scroll.hasClients) {
+          final position = scroll.position;
+          final clear = max(
+            position.minScrollExtent,
+            position.pixels - 10 - _endInset,
+          );
+          if (clear < position.pixels) {
+            await scroll.animateTo(
+              clear,
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOut,
+            );
+          }
+        }
         return;
       }
       if (!scroll.hasClients) continue;
@@ -921,6 +940,7 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
                       final inset = waiting.isEmpty
                           ? 0.0
                           : max(chip, kMinInteractiveDimension) + 4;
+                      _endInset = inset;
                       return Stack(
                         children: [
                           _transcript(

@@ -1505,6 +1505,64 @@ https://example.org/article#heading
     expect(find.text('어느 쪽으로 할까요?'), findsOneWidget);
   });
 
+  testWidgets('a waiting card opened under the other-chats chip clears it', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(360, 720));
+    const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
+    final store = _HistoryWorkspace([
+      for (var i = 0; i < 30; i++) user('message $i', null, i),
+      {
+        'id': 'ask',
+        'role': 'assistant',
+        'kind': 'options',
+        'at': 40,
+        'card': {
+          'title': '어느 쪽으로 할까요?',
+          'options': [
+            {'label': '왼쪽'},
+            {'label': '오른쪽'},
+          ],
+        },
+      },
+    ], []);
+    store.bots = {
+      'qa': {
+        'id': 'qa',
+        'name': 'QA',
+        'tasks': [
+          {'threadId': 'qa-thread', 'activity': 'waiting-on-you'},
+        ],
+      },
+      'other': {
+        'id': 'other',
+        'name': '다른 봇',
+        'tasks': [
+          {'threadId': 'other-thread', 'activity': 'waiting-on-you'},
+        ],
+      },
+    };
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChatPage(store: store, chat: chat),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final chip = find.ancestor(
+      of: find.text('다른 대화 1개가 답을 기다려요'),
+      matching: find.byType(TextButton),
+    );
+    expect(chip, findsOneWidget);
+    final card = find.byType(OptionsCard);
+    expect(
+      tester.getRect(card).bottom,
+      lessThanOrEqualTo(tester.getRect(chip).top),
+    );
+  });
+
   testWidgets('cards and bubbles keep a readable width on a wide pane', (
     tester,
   ) async {
