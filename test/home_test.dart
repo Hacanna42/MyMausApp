@@ -1828,7 +1828,7 @@ void main() {
         ..connected = true
         ..bots = {
           'a': {...bot('a', activity: 'waiting-on-you'), 'name': 'Ledger'},
-          'b': bot('b'),
+          'b': bot('b', unread: true),
         };
       addTearDown(store.dispose);
       await tester.pumpWidget(MaterialApp(home: HomePage(store: store)));
@@ -1836,6 +1836,11 @@ void main() {
       final pane = find.byKey(const ValueKey('chat-pane'));
       expect(
         find.descendant(of: pane, matching: find.text('지금 나를 기다려요')),
+        findsOneWidget,
+      );
+      // Unread chats are counted under the list, not mistaken for its rows.
+      expect(
+        find.descendant(of: pane, matching: find.text('그 밖에 확인할 내용 1')),
         findsOneWidget,
       );
       await tester.tap(

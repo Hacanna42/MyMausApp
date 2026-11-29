@@ -1047,21 +1047,22 @@ class _EmptyChatPane extends StatelessWidget {
                 style: theme.textTheme.titleMedium,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (waiting.isEmpty)
+              if (waiting.isEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  [
                     tr(
                       '왼쪽 목록에서 고른 대화가 여기에 열려요.',
                       'A chat you pick from the list opens here.',
                     ),
-                  if (others.isNotEmpty) others.join(' · '),
-                ].join('\n'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                    if (others.isNotEmpty) others.join(' · '),
+                  ].join('\n'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
-              ),
+              ],
               if (waiting.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Material(
@@ -1109,6 +1110,22 @@ class _EmptyChatPane extends StatelessWidget {
                         '${waiting.length - 5} more',
                       ),
                       style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                // Other kinds sit below the list so its rows read as the
+                // whole of what waits on the person.
+                if (others.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      tr(
+                        '그 밖에 ${others.join(' · ')}',
+                        'Also ${others.join(' · ')}',
+                      ),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
                   ),
               ],
