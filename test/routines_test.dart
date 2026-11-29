@@ -875,6 +875,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('아직 외부 연결이 없어요.'), findsOneWidget);
     expect(find.textContaining('웹훅'), findsNothing);
+    // an empty tab says what will show up there, with no create button
+    expect(find.text('새 루틴 만들기'), findsNothing);
+    await tester.tap(find.text('실행 기록'));
+    await tester.pumpAndSettle();
+    expect(find.text('아직 실행 기록이 없어요.'), findsOneWidget);
+    expect(
+      find.text(keepWords('루틴이 예약한 시간에 돌거나 지금 실행하면 결과가 여기에 남아요.')),
+      findsOneWidget,
+    );
 
     // a bot's own routines tab has no button of its own above the empty state
     await tester.pumpWidget(

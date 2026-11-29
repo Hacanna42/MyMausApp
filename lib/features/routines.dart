@@ -135,7 +135,16 @@ class _RoutinesPageState extends State<RoutinesPage> {
                 action: book.unavailable ? null : book.load,
               ),
             if (scoped || _section == 0) ...[
-              if (book.loaded && groups.isEmpty) _Empty(onCreate: _create),
+              if (book.loaded && groups.isEmpty)
+                _Empty(
+                  icon: Icons.event_repeat,
+                  title: tr('아직 루틴이 없어요.', 'No routines yet.'),
+                  body: tr(
+                    keepWords('매일 아침 브리핑이나 매주 보고서처럼 반복되는 일을 봇에게 맡겨 보세요.'),
+                    'Hand a bot the things you do again and again, like a morning briefing or a weekly report.',
+                  ),
+                  onCreate: _create,
+                ),
               for (final (owner, routines) in groups) ...[
                 SectionLabel(
                   scoped ? tr('일정', 'Schedules') : owner,
@@ -158,7 +167,16 @@ class _RoutinesPageState extends State<RoutinesPage> {
             ],
             if (!scoped && _section == 2 && book.loaded)
               if (book.webhooksListed && book.webhooks.isEmpty)
-                ListTile(title: Text(tr('아직 외부 연결이 없어요.', 'No webhooks yet.')))
+                _Empty(
+                  icon: Icons.webhook_outlined,
+                  title: tr('아직 외부 연결이 없어요.', 'No webhooks yet.'),
+                  body: tr(
+                    keepWords(
+                      '다른 서비스가 주소로 알려 주면 봇이 바로 일을 시작해요. 연결은 컴퓨터에서 만들어요.',
+                    ),
+                    'A bot starts as soon as another service calls its link. You set links up on the computer.',
+                  ),
+                )
               else
                 ..._webhooks(context),
             if ((scoped || _section == 1) && recent.isNotEmpty) ...[
@@ -166,7 +184,14 @@ class _RoutinesPageState extends State<RoutinesPage> {
               for (final run in recent)
                 RunTile(store: widget.store, run: run, showName: true),
             ] else if (_section == 1 && book.loaded)
-              ListTile(title: Text(tr('아직 실행 기록이 없어요.', 'No runs yet.'))),
+              _Empty(
+                icon: Icons.history,
+                title: tr('아직 실행 기록이 없어요.', 'No runs yet.'),
+                body: tr(
+                  keepWords('루틴이 예약한 시간에 돌거나 지금 실행하면 결과가 여기에 남아요.'),
+                  'Each time a routine runs on schedule or by hand, it shows up here.',
+                ),
+              ),
           ],
         ),
       );
@@ -463,42 +488,47 @@ class _Notice extends StatelessWidget {
   );
 }
 
+/// An empty tab: what it holds and, for schedules, how to start one.
 class _Empty extends StatelessWidget {
-  const _Empty({required this.onCreate});
-  final VoidCallback onCreate;
+  const _Empty({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.onCreate,
+  });
+  final IconData icon;
+  final String title;
+  final String body;
+  final VoidCallback? onCreate;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(32, 48, 32, 24),
     child: Column(
       children: [
-        Icon(
-          Icons.event_repeat,
-          size: 48,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+        Icon(icon, size: 48, color: Theme.of(context).colorScheme.primary),
         const SizedBox(height: 12),
         Text(
-          tr('아직 루틴이 없어요.', 'No routines yet.'),
+          title,
+          textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         Text(
-          tr(
-            keepWords('매일 아침 브리핑이나 매주 보고서처럼 반복되는 일을 봇에게 맡겨 보세요.'),
-            'Hand a bot the things you do again and again, like a morning briefing or a weekly report.',
-          ),
+          body,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: onCreate,
-          icon: const Icon(Icons.add),
-          label: Text(tr('새 루틴 만들기', 'Create a routine')),
-        ),
+        if (onCreate case final create?) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: create,
+            icon: const Icon(Icons.add),
+            label: Text(tr('새 루틴 만들기', 'Create a routine')),
+          ),
+        ],
       ],
     ),
   );
