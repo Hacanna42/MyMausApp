@@ -758,6 +758,7 @@ class _BrowserViewPageState extends State<BrowserViewPage>
                           : tr('연결이 끊겼어요', 'Disconnected'))
                     : tr('브라우저 화면 보기', 'Watching the browser'),
                 active: _controlling,
+                alert: _heldElsewhere || (_frame == null && !_opening),
                 primary: FilledButton.tonalIcon(
                   onPressed: !canControl
                       ? null
@@ -781,23 +782,26 @@ class _BrowserViewPageState extends State<BrowserViewPage>
                     (tr('다음 페이지', 'Forward'), Icons.arrow_forward, 'forward'),
                     (tr('새로고침', 'Reload'), Icons.refresh, 'reload'),
                   ])
-                    IconButton(
-                      tooltip: label,
-                      icon: Icon(icon),
+                    DockIcon(
+                      label: label,
+                      icon: icon,
                       onPressed: canControl
                           ? () => _navigateHistory(action)
                           : null,
                     ),
-                  IconButton(
-                    tooltip: tr('주소 열기', 'Go to address'),
-                    icon: const Icon(Icons.language_outlined),
+                  DockIcon(
+                    label: tr('주소 열기', 'Go to address'),
+                    icon: Icons.language_outlined,
                     onPressed: canControl ? _navigate : null,
                   ),
-                  IconButton(
-                    tooltip: tr('키보드', 'Keyboard'),
-                    isSelected: _keyFocus.hasFocus,
-                    icon: const Icon(Icons.keyboard_outlined),
-                    selectedIcon: const Icon(Icons.keyboard_hide_outlined),
+                  DockIcon(
+                    label: _keyFocus.hasFocus
+                        ? tr('키보드 닫기', 'Hide keyboard')
+                        : tr('키보드 열기', 'Show keyboard'),
+                    selected: _keyFocus.hasFocus,
+                    icon: _keyFocus.hasFocus
+                        ? Icons.keyboard_hide_outlined
+                        : Icons.keyboard_outlined,
                     onPressed: canControl
                         ? () async {
                             if (_keyFocus.hasFocus) {
@@ -808,19 +812,20 @@ class _BrowserViewPageState extends State<BrowserViewPage>
                           }
                         : null,
                   ),
-                  IconButton(
-                    tooltip: _trackpad
+                  DockIcon(
+                    label: _trackpad
                         ? tr('직접 터치로 전환', 'Switch to touch')
                         : tr('트랙패드로 전환', 'Switch to trackpad'),
-                    isSelected: _trackpad,
+                    selected: _trackpad,
                     onPressed: _frame == null
                         ? null
                         : () => setState(() {
                             _trackpad = !_trackpad;
                             _pointer = null;
                           }),
-                    icon: const Icon(Icons.mouse_outlined),
-                    selectedIcon: const Icon(Icons.touch_app_outlined),
+                    icon: _trackpad
+                        ? Icons.touch_app_outlined
+                        : Icons.mouse_outlined,
                   ),
                 ],
               ),

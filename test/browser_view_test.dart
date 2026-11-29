@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mymausbot/app_language.dart';
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/remote/browser_view.dart';
+import 'package:mymausbot/remote/remote_controls.dart';
+import 'package:mymausbot/ui_common.dart';
 
 class _BrowserApi extends MausApi {
   _BrowserApi() : super(Uri.parse('https://qa.example'));
@@ -208,7 +211,7 @@ void main() {
       }
       await tester.tap(find.byTooltip('트랙패드로 전환'));
       await tester.pumpAndSettle();
-      expect(find.text('내가 조작 중 · 트랙패드'), findsOneWidget);
+      expect(find.text(keepWords('내가 조작 중 · 트랙패드')), findsOneWidget);
       await tester.dragFrom(const Offset(150, 220), const Offset(60, 0));
       await tester.pumpAndSettle();
       final move = api.actions.singleWhere(
@@ -267,7 +270,7 @@ void main() {
       await tester.tapAt(const Offset(400, 300));
       await tester.pumpAndSettle();
       final tap = (api.actions.last['events'] as List).first as Map;
-      await tester.tap(find.byTooltip('키보드'));
+      await tester.tap(find.byTooltip('키보드 열기'));
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
@@ -293,4 +296,96 @@ void main() {
       expect(api.actions.where((body) => body['type'] == 'resize'), isEmpty);
     },
   );
+
+  testWidgets('the dock names its state and every tool, in both languages', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    addTearDown(() => appLanguage = AppLanguage.ko);
+    final api = _BrowserApi();
+    addTearDown(api.close);
+    addTearDown(api.liveFrames.close);
+    Future<void> show() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: BrowserViewPage(api: api, botId: 'qa', threadId: 'qa-thread'),
+        ),
+      );
+      await tester.pump();
+      api.liveFrames
+        ..add(const EventFrame({'viewerId': 'test-viewer'}, null, 'ready'))
+        ..add(
+          const EventFrame(
+            {
+              'seq': 1,
+              'metadata': {'deviceWidth': 400, 'deviceHeight': 300},
+              'data':
+                  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8'
+                  '/x8AAwMCAO+a16sAAAAASUVORK5CYII=',
+            },
+            null,
+            'frame',
+          ),
+        );
+      await tester.pumpAndSettle();
+    }
+
+    await show();
+    // A filled dot in a pill, not a hollow circle.
+    expect(find.byIcon(Icons.circle_outlined), findsNothing);
+    final pill = tester.widget<StatusPill>(find.byType(StatusPill));
+    expect(
+      (pill.status, pill.active, pill.alert),
+      ('브라우저 화면 보기', false, false),
+    );
+    expect(find.bySemanticsLabel('브라우저 화면 보기'), findsOneWidget);
+    const korean = ['이전 페이지', '다음 페이지', '새로고침', '주소 열기', '키보드 열기', '트랙패드로 전환'];
+    for (final label in korean) {
+      // Long press shows it, and a screen reader reads it once.
+      expect(find.byTooltip(label), findsOneWidget, reason: label);
+      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(label)),
+        isSemantics(label: label, isButton: true),
+        reason: label,
+      );
+    }
+    await tester.longPress(find.byTooltip('새로고침'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('새로고침'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+
+    api.liveFrames.add(
+      const EventFrame(
+        {'held': true, 'owned': true, 'controlling': true},
+        null,
+        'control',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<StatusPill>(find.byType(StatusPill)).active, isTrue);
+    api.liveFrames.add(
+      const EventFrame({'held': true, 'owned': false}, null, 'control'),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<StatusPill>(find.byType(StatusPill)).alert, isTrue);
+
+    appLanguage = AppLanguage.en;
+    await show();
+    for (final label in const [
+      'Back',
+      'Forward',
+      'Reload',
+      'Go to address',
+      'Show keyboard',
+      'Switch to trackpad',
+    ]) {
+      expect(find.byTooltip(label), findsOneWidget, reason: label);
+      expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+    }
+    expect(find.bySemanticsLabel('Watching the browser'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
 }

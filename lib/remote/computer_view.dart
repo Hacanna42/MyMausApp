@@ -179,6 +179,7 @@ class _LocalVmViewPageState extends State<LocalVmViewPage> {
                     : available
                     ? tr('화면 미리보기', 'Screen preview')
                     : tr('화면을 확인할 수 없어요', "Can't show the screen"),
+                alert: !loading && !available,
                 primary: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

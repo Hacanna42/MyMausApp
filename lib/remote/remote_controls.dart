@@ -148,6 +148,99 @@ class RemoteViewport extends StatelessWidget {
   );
 }
 
+/// A toolbar icon that says what it does: as a tooltip on long press, and as
+/// its label to screen readers, without reading it out twice.
+class DockIcon extends StatelessWidget {
+  const DockIcon({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.selected,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool? selected;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    excludeFromSemantics: true,
+    child: IconButton(
+      isSelected: selected,
+      onPressed: onPressed,
+      icon: Icon(icon, semanticLabel: label),
+    ),
+  );
+}
+
+/// The remote view's status as a small pill: a coloured dot and a few words.
+class StatusPill extends StatelessWidget {
+  const StatusPill({
+    super.key,
+    required this.status,
+    this.active = false,
+    this.alert = false,
+  });
+
+  final String status;
+
+  /// The person is in control now.
+  final bool active;
+
+  /// Something is wrong, such as a lost connection.
+  final bool alert;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (fill, dot, ink) = active
+        ? (scheme.primaryContainer, scheme.primary, scheme.onPrimaryContainer)
+        : alert
+        ? (scheme.errorContainer, scheme.error, scheme.onErrorContainer)
+        : (
+            softSurface(context, strength: .08),
+            scheme.outline,
+            scheme.onSurfaceVariant,
+          );
+    return Semantics(
+      liveRegion: true,
+      label: status,
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 4, 11, 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                child: const SizedBox.square(dimension: 8),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  keepWords(status),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(color: ink),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class RemoteDock extends StatelessWidget {
   const RemoteDock({
     super.key,
@@ -155,6 +248,7 @@ class RemoteDock extends StatelessWidget {
     required this.actions,
     this.primary,
     this.active = false,
+    this.alert = false,
   });
 
   final String status;
@@ -163,10 +257,10 @@ class RemoteDock extends StatelessWidget {
   /// The main control, kept beside the status so the dock stays two rows.
   final Widget? primary;
   final bool active;
+  final bool alert;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       child: SurfacePanel(
@@ -177,19 +271,16 @@ class RemoteDock extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                spacing: 6,
+                spacing: 8,
                 children: [
-                  Icon(
-                    active ? Icons.circle : Icons.circle_outlined,
-                    size: 10,
-                    color: active
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
                   Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(status, style: theme.textTheme.labelMedium),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: StatusPill(
+                        status: status,
+                        active: active,
+                        alert: alert,
+                      ),
                     ),
                   ),
                   ?primary,
