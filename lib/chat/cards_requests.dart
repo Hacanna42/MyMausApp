@@ -604,10 +604,34 @@ String signInSite(Json signIn) =>
 bool signInIsSignIn(Json signIn) =>
     words(signIn, 'instruction') == null || field(signIn, 'need') == 'sign_in';
 
-/// The card's header, the same before and after it is answered.
+/// The card's header while it waits, whatever has happened to it.
 String signInHeader(Json signIn) => signInIsSignIn(signIn)
     ? tr('로그인이 필요해요', 'Sign-in needed')
     : tr('직접 해 주실 일이 있어요', 'Needs you to step in');
+
+/// A settled card's folded title: the outcome first, then the site.
+String signInSettledTitle(Json signIn) {
+  final signingIn = signInIsSignIn(signIn);
+  final outcome = switch (_signInStatus(signIn)) {
+    _SignInStatus.pending => signInHeader(signIn),
+    _SignInStatus.completed =>
+      signingIn ? tr('로그인했어요', 'Signed in') : tr('완료했어요', 'Done'),
+    _SignInStatus.cancelled =>
+      signingIn
+          ? tr('로그인을 취소했어요', 'Sign-in canceled')
+          : tr('건너뛰었어요', 'Skipped'),
+    _SignInStatus.expired => tr('시간이 지나 닫혔어요', 'Timed out'),
+    _SignInStatus.stopped => tr('작업이 멈춰 닫혔어요', 'Closed when the task stopped'),
+    _SignInStatus.superseded => tr('새 요청으로 바뀌었어요', 'Replaced by a newer one'),
+    _SignInStatus.answeredInChat => tr('대화에서 답했어요', 'Answered in the chat'),
+  };
+  final site =
+      words(signIn, 'label') ??
+      words(signIn, 'site') ??
+      words(signIn, 'domain') ??
+      safeLink(field(signIn, 'url'))?.host;
+  return site == null ? outcome : '$outcome · $site';
+}
 
 // Requests whose browser or desktop was opened from their card in this app
 // session, by bot and request id. Memory only.
@@ -824,22 +848,50 @@ class _SignInCardState extends State<SignInCard> with CardAction {
         !resumed &&
         !stopped &&
         error == null;
+    final title = CardTitle(
+      instruction ??
+          tr('${signInSite(signIn)} 로그인', 'Sign in to ${signInSite(signIn)}'),
+    );
+    final description = words(signIn, 'description') ?? words(signIn, 'reason');
+    final waitingNote = waiting
+        ? CardNote(
+            tr('작업이 이어지기를 기다리고 있어요.', 'Waiting for the task to continue.'),
+            icon: Icons.schedule,
+          )
+        : null;
+    final stoppedNote = answered && stopped
+        ? CardNote(
+            tr('이전에 진행하던 작업은 멈췄어요.', 'The task it was working on has stopped.'),
+            icon: Icons.stop_circle_outlined,
+          )
+        : null;
+    // Answered, it folds to its outcome; a failed answer stays open to retry.
+    if (!open && error == null) {
+      return SettledCard(
+        title: signInSettledTitle(signIn),
+        detail:
+            words(object(widget.message['from']), 'name') ?? widget.chat.title,
+        positive: switch (status) {
+          _SignInStatus.completed => true,
+          _SignInStatus.cancelled => false,
+          _ => null,
+        },
+        note: waitingNote ?? stoppedNote,
+        children: [
+          title,
+          if (description != null) Text(description),
+          CardNote(state, icon: Icons.info_outline),
+        ],
+      );
+    }
     return CardFrame(
       request: true,
       icon: Icons.login,
       label: signInHeader(signIn),
       tone: open ? cardAmber : Theme.of(context).colorScheme.outline,
       children: [
-        CardTitle(
-          instruction ??
-              tr(
-                '${signInSite(signIn)} 로그인',
-                'Sign in to ${signInSite(signIn)}',
-              ),
-        ),
-        if (words(signIn, 'description') ?? words(signIn, 'reason')
-            case final description?)
-          Text(description),
+        title,
+        if (description != null) Text(description),
         CardNote(
           state,
           centered: true,
@@ -852,16 +904,8 @@ class _SignInCardState extends State<SignInCard> with CardAction {
           ),
         if (error != null)
           CardNote(error, icon: Icons.error_outline, color: cardRed),
-        if (waiting)
-          CardNote(
-            tr('작업이 이어지기를 기다리고 있어요.', 'Waiting for the task to continue.'),
-            icon: Icons.schedule,
-          ),
-        if (answered && stopped)
-          CardNote(
-            tr('이전에 진행하던 작업은 멈췄어요.', 'The task it was working on has stopped.'),
-            icon: Icons.stop_circle_outlined,
-          ),
+        ?waitingNote,
+        ?stoppedNote,
         ?preview,
         if (open && targetKnown)
           Wrap(

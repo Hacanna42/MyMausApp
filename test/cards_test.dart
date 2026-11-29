@@ -941,13 +941,26 @@ void main() {
       expect(signInState({'site': 'x', 'done': true}), 'x에 로그인했어요.');
       expect(signInState({'site': 'x', 'cancelled': true}), 'x 로그인을 취소했어요.');
 
-      // The header reads the same once the request is answered.
+      // Once answered, it folds to its outcome.
       await pumpCard(tester, {
         'id': 'si1',
         'kind': 'sign-in',
         'signIn': {'site': 'github.com', 'done': true},
       });
-      expect(find.text('로그인이 필요해요'), findsOneWidget);
+      expect(find.text('로그인이 필요해요'), findsNothing);
+      expect(find.text('로그인했어요 · github.com'), findsOneWidget);
+      expect(
+        signInSettledTitle({
+          'instruction': 'Solve the puzzle on the open page.',
+          'need': 'captcha',
+          'cancelled': true,
+        }),
+        '건너뛰었어요',
+      );
+      expect(
+        signInSettledTitle({'site': 'x', 'expired': true}),
+        '시간이 지나 닫혔어요 · x',
+      );
     });
 
     test('sign-in hand-offs are named for what they ask', () {
@@ -996,7 +1009,10 @@ void main() {
         'signIn': {...data, 'expired': true},
       };
       await pumpCard(tester, expired);
-      expect(find.text('직접 해 주실 일이 있어요'), findsOneWidget);
+      expect(find.text('직접 해 주실 일이 있어요'), findsNothing);
+      expect(find.text('시간이 지나 닫혔어요'), findsOneWidget);
+      await tester.tap(find.text('시간이 지나 닫혔어요'));
+      await tester.pump();
       expect(find.text('응답 시간이 지나 요청이 닫혔어요.'), findsOneWidget);
       expect(find.text('로컬 VM 열기'), findsNothing);
       expect(find.text('완료'), findsNothing);
@@ -1104,7 +1120,7 @@ void main() {
       );
       expect(done.body, {'threadId': 't1'});
       expect(find.byType(BrowserViewPage), findsNothing);
-      expect(find.text('example.test에 로그인했어요.'), findsOneWidget);
+      expect(find.text('로그인했어요 · example.test'), findsOneWidget);
       expect(find.text('봇의 브라우저 열기'), findsNothing);
 
       // A request already answered, though its card was drawn before, is not
@@ -1194,7 +1210,7 @@ void main() {
           ('POST', '/api/bots/asking-bot/sign-in-cards/si-room/done'),
         );
         expect(done.body, {'threadId': 'gt1'});
-        expect(find.text('example.test에 로그인했어요.'), findsOneWidget);
+        expect(find.text('로그인했어요 · example.test'), findsOneWidget);
         expect(find.text('작업이 이어지기를 기다리고 있어요.'), findsOneWidget);
         expect(find.text('로그인 완료'), findsNothing);
 
@@ -1212,7 +1228,7 @@ void main() {
           ('POST', '/api/bots/asking-bot/sign-in-cards/si-other/cancel'),
         );
         expect(cancel.body, {'threadId': 'gt1'});
-        expect(find.text('example.test 로그인을 취소했어요.'), findsOneWidget);
+        expect(find.text('로그인을 취소했어요 · example.test'), findsOneWidget);
         expect(find.text('작업이 이어지기를 기다리고 있어요.'), findsNothing);
       },
     );
