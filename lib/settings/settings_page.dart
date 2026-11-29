@@ -23,7 +23,7 @@ import 'link_diagnostics_page.dart';
 import 'pairing_diagnostics_page.dart';
 import 'skin_picker.dart';
 
-const appVersion = '1.0.0';
+const appVersion = '1.1.0';
 
 /// Who made MyMausApp; the About row opens it.
 const authorPage = 'https://github.com/hacanna42';
