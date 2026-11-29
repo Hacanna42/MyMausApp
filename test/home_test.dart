@@ -123,6 +123,26 @@ class _SectionApi extends MausApi {
   }
 }
 
+class _OrderApi extends MausApi {
+  _OrderApi() : super(Uri.parse('https://example.test'));
+
+  final orders = <List<String>>[];
+
+  @override
+  Future<Json> call(
+    String method,
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    if (method != 'PUT' || path != '/api/bots/order') return const {};
+    final ids = [...(body!['botIds'] as List).cast<String>()];
+    orders.add(ids);
+    return {'botIds': ids};
+  }
+}
+
 class _SearchFeed extends HomeFeed {
   _SearchFeed(super.store);
 
@@ -1367,6 +1387,176 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
+
+    Future<(_PreloadWorkspace, _OrderApi)> arrangeHome(
+      WidgetTester tester, {
+      bool connected = true,
+    }) async {
+      await tester.binding.setSurfaceSize(const Size(390, 840));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = _OrderApi();
+      addTearDown(api.close);
+      final store = _PreloadWorkspace()
+        ..api = api
+        ..connected = connected
+        ..bots = {
+          for (final id in ['a', 'b', 'c', 'd']) id: bot(id),
+        };
+      addTearDown(store.dispose);
+      final settings = AppSettings()..homeView = HomeView.cards;
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        AppSettingsScope(
+          settings: settings,
+          child: MaterialApp(home: HomePage(store: store)),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      return (store, api);
+    }
+
+    testWidgets('a held card drags into a new order that is saved', (
+      tester,
+    ) async {
+      final (store, api) = await arrangeHome(tester);
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('A').last),
+      );
+      await tester.pump(const Duration(milliseconds: 520));
+      await hold.moveTo(tester.getCenter(find.text('B').last));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // The other card makes room before the drop.
+      expect(
+        tester.getCenter(find.text('B').last).dx,
+        lessThan(tester.getCenter(find.text('C').last).dx),
+      );
+      expect(find.text('완료'), findsOneWidget);
+      await hold.up();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(api.orders, [
+        ['b', 'a', 'c', 'd'],
+      ]);
+      expect(store.bots.keys, ['b', 'a', 'c', 'd']);
+      // Arranging lasts until Done, and a tap on a card opens nothing.
+      expect(find.text('완료'), findsOneWidget);
+      await tester.tap(find.text('C').last);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(store.active, isNull);
+      expect(find.byTooltip('봇 메뉴'), findsNothing);
+      await tester.tap(find.text('완료'));
+      await tester.pumpAndSettle();
+      expect(find.text('완료'), findsNothing);
+      expect(
+        tester.getCenter(find.text('B').last).dx,
+        lessThan(tester.getCenter(find.text('A').last).dx),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a card held while the link drops still lands on release', (
+      tester,
+    ) async {
+      final (store, api) = await arrangeHome(tester);
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('A').last),
+      );
+      await tester.pump(const Duration(milliseconds: 520));
+      await hold.moveTo(tester.getCenter(find.text('B').last));
+      await tester.pump(const Duration(milliseconds: 50));
+      store
+        ..connected = false
+        ..changed();
+      await tester.pump(const Duration(milliseconds: 50));
+      await hold.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      Finder lifted() => find.byWidgetPredicate(
+        (widget) => widget is AnimatedScale && widget.scale > 1,
+      );
+      expect(lifted(), findsNothing);
+      expect(api.orders, [
+        ['b', 'a', 'c', 'd'],
+      ]);
+      expect(find.text('완료'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('holding a card still starts arranging without the menu', (
+      tester,
+    ) async {
+      final (store, api) = await arrangeHome(tester);
+      final before = tester.getCenter(find.text('A').last);
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('C').last),
+      );
+      for (var i = 0; i < 24; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('완료'), findsOneWidget);
+      // The search field stops taking taps; the cards only rock in place.
+      expect(find.byType(TextField).hitTestable(), findsNothing);
+      expect(
+        (tester.getCenter(find.text('A').last) - before).distance,
+        lessThan(4),
+      );
+      await hold.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byTooltip('봇 메뉴'), findsNothing);
+      expect(api.orders, isEmpty);
+      // A tap beside the cards ends it, like the home screen of an iPhone.
+      await tester.tapAt(const Offset(195, 680));
+      await tester.pumpAndSettle();
+      expect(find.text('완료'), findsNothing);
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      expect(store.active, isNull);
+    });
+
+    testWidgets('a short hold opens the threads with an order button', (
+      tester,
+    ) async {
+      final (_, api) = await arrangeHome(tester);
+      await tester.longPress(find.text('B').last);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('봇 메뉴'), findsOneWidget);
+      await tester.tap(find.text('순서 편집'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byTooltip('봇 메뉴'), findsNothing);
+      expect(find.text('완료'), findsOneWidget);
+      // Already arranging, a card lifts at once and moves.
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('D').last),
+      );
+      await tester.pump(const Duration(milliseconds: 220));
+      await hold.moveTo(tester.getCenter(find.text('C').last));
+      await tester.pump(const Duration(milliseconds: 50));
+      await hold.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(api.orders, [
+        ['a', 'b', 'd', 'c'],
+      ]);
+      await tester.tap(find.text('완료'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('without a connection a hold only opens the threads', (
+      tester,
+    ) async {
+      final (_, api) = await arrangeHome(tester, connected: false);
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('A').last),
+      );
+      await tester.pump(const Duration(milliseconds: 1300));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(find.text('완료'), findsNothing);
+      expect(find.byTooltip('봇 메뉴'), findsOneWidget);
+      expect(find.text('순서 편집'), findsNothing);
+      expect(api.orders, isEmpty);
+    });
 
     testWidgets('updates open the exact unread conversation of a busy bot', (
       tester,

@@ -8,6 +8,7 @@ import 'transcript.dart';
 
 /// The threads (tasks) of one bot or room: open, start, rename, pin, snooze,
 /// archive and delete. [open] opens the chosen thread after the sheet closes.
+/// From a home card, [onArrange] starts reordering the cards.
 Future<void> showThreads(
   BuildContext context,
   Workspace store,
@@ -15,9 +16,10 @@ Future<void> showThreads(
   void Function(String thread) open, {
   bool fromHome = false,
   VoidCallback? onBotMenu,
+  VoidCallback? onArrange,
 }) async {
   final api = store.api;
-  final choice = await showModalBottomSheet<({String? thread, bool botMenu})>(
+  final choice = await showModalBottomSheet<_Choice>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -32,22 +34,28 @@ Future<void> showThreads(
           chat: chat,
           scroll: scroll,
           onOpen: (thread) =>
-              Navigator.pop(sheet, (thread: thread, botMenu: false)),
+              Navigator.pop(sheet, (thread: thread, then: null)),
           onBotMenu: onBotMenu == null
               ? null
-              : () => Navigator.pop(sheet, (thread: null, botMenu: true)),
+              : () => Navigator.pop(sheet, (thread: null, then: onBotMenu)),
+          onArrange: onArrange == null
+              ? null
+              : () => Navigator.pop(sheet, (thread: null, then: onArrange)),
         ),
       ),
     ),
   );
   if (!context.mounted || !identical(api, store.api) || choice == null) return;
-  if (choice.botMenu) {
-    onBotMenu?.call();
+  if (choice.then case final then?) {
+    then();
   } else if (choice.thread case final thread?
       when fromHome || thread != chat.thread) {
     open(thread);
   }
 }
+
+/// A thread to open, or what to do instead once the sheet is closed.
+typedef _Choice = ({String? thread, VoidCallback? then});
 
 class ThreadList extends StatefulWidget {
   const ThreadList({
@@ -57,6 +65,7 @@ class ThreadList extends StatefulWidget {
     required this.onOpen,
     this.scroll,
     this.onBotMenu,
+    this.onArrange,
     this.showHeading = true,
   });
   final Workspace store;
@@ -64,6 +73,7 @@ class ThreadList extends StatefulWidget {
   final ScrollController? scroll;
   final ValueChanged<String> onOpen;
   final VoidCallback? onBotMenu;
+  final VoidCallback? onArrange;
   final bool showHeading;
 
   @override
@@ -249,6 +259,11 @@ class _ThreadsState extends State<ThreadList> {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),
+                if (widget.onArrange != null)
+                  TextButton(
+                    onPressed: widget.onArrange,
+                    child: Text(tr('순서 편집', 'Edit order')),
+                  ),
                 IconButton(
                   tooltip: tr('봇 메뉴', 'Bot menu'),
                   onPressed: widget.onBotMenu,

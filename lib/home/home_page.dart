@@ -16,6 +16,8 @@ import '../settings/app_skin.dart';
 import '../ui_common.dart';
 import '../voice/walkie.dart';
 import '../workspace.dart';
+import 'actions.dart';
+import 'card_board.dart';
 import 'home_kit.dart';
 import 'last_chat.dart';
 import 'onboarding.dart';
@@ -92,6 +94,13 @@ class _HomePageState extends State<HomePage> {
   /// The computer whose last chat a wide screen already tried to reopen.
   Connection? _restoredFor;
 
+  /// Bot cards wiggle and can be dragged into a new order.
+  bool _arranging = false;
+
+  /// Orders dropped on the cards, by section, shown until the computer has
+  /// them.
+  final _orders = <String, List<String>>{};
+
   @override
   void initState() {
     super.initState();
@@ -143,6 +152,7 @@ class _HomePageState extends State<HomePage> {
     _debounce?.cancel();
     final q = text.trim();
     setState(() {
+      if (q.isNotEmpty) _arranging = false;
       _hits = [];
       _searched = '';
       _searching = q.length >= 2;
@@ -247,7 +257,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _openBotThreads(RosterRow row, {VoidCallback? onBotMenu}) async {
+  Future<void> _openBotThreads(
+    RosterRow row, {
+    VoidCallback? onBotMenu,
+    VoidCallback? onArrange,
+  }) async {
     // Marks the thread a tap on the bot opens, not the computer's current one,
     // under the bot's own name.
     final item = store.bots[row.id] ?? row.item;
@@ -282,6 +296,7 @@ class _HomePageState extends State<HomePage> {
       },
       fromHome: true,
       onBotMenu: onBotMenu,
+      onArrange: onArrange,
     );
   }
 
@@ -497,6 +512,43 @@ class _HomePageState extends State<HomePage> {
     quiet: store.quietWaits,
   );
 
+  /// Arranging shows only on cards, unfiltered, while the computer is there
+  /// to keep the order.
+  bool get _arrangingNow =>
+      _arranging &&
+      _query.text.trim().isEmpty &&
+      store.connected &&
+      (AppSettings.maybeOf(context)?.homeView ?? HomeView.list) !=
+          HomeView.list;
+
+  void _startArranging() {
+    _searchFocus.unfocus();
+    setState(() => _arranging = true);
+  }
+
+  void _stopArranging() => setState(() => _arranging = false);
+
+  Future<void> _saveOrder(String section, List<String> ids) async {
+    setState(() => _orders[section] = ids);
+    try {
+      await HomeActions(store).reorder(ids);
+    } catch (_) {
+      if (mounted) {
+        notice(
+          context,
+          tr(
+            '순서를 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
+            "Couldn't save the order. Check the connection and try again.",
+          ),
+        );
+      }
+    } finally {
+      if (mounted && identical(_orders[section], ids)) {
+        setState(() => _orders.remove(section));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([store, feed]),
@@ -515,10 +567,16 @@ class _HomePageState extends State<HomePage> {
               (_) => unawaited(_restoreLastChat()),
             );
           }
+          final arranging = _arrangingNow;
           return PopScope(
-            canPop: detail == null,
+            canPop: detail == null && !arranging,
             onPopInvokedWithResult: (didPop, _) {
-              if (!didPop && detail != null) _closeDetail();
+              if (didPop) return;
+              if (detail != null) {
+                _closeDetail();
+              } else if (arranging) {
+                _stopArranging();
+              }
             },
             child: CallbackShortcuts(
               bindings: {
@@ -684,16 +742,20 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: tr('루틴', 'Routines'),
-            onPressed: () => _push(RoutinesPage(store: store)),
-            icon: const Icon(Icons.event_repeat_outlined),
-          ),
-          IconButton(
-            tooltip: tr('설정', 'Settings'),
-            onPressed: () => openSettings(context, store),
-            icon: const Icon(Icons.settings_outlined),
-          ),
+          if (_arrangingNow)
+            TextButton(onPressed: _stopArranging, child: Text(tr('완료', 'Done')))
+          else ...[
+            IconButton(
+              tooltip: tr('루틴', 'Routines'),
+              onPressed: () => _push(RoutinesPage(store: store)),
+              icon: const Icon(Icons.event_repeat_outlined),
+            ),
+            IconButton(
+              tooltip: tr('설정', 'Settings'),
+              onPressed: () => openSettings(context, store),
+              icon: const Icon(Icons.settings_outlined),
+            ),
+          ],
           const SizedBox(width: 4),
         ],
       ),
@@ -750,6 +812,36 @@ class _HomePageState extends State<HomePage> {
         : HomeView.list;
     final empty = roster.bots.isEmpty && roster.rooms.isEmpty;
     final selected = _detail == null ? null : store.active ?? _detail;
+    final arranging = _arrangingNow;
+    final small = view == HomeView.smallCards;
+    void botMenu(RosterSection section, RosterRow row) => showRowActions(
+      context,
+      store,
+      row,
+      bucket: section.bots && query.isEmpty
+          ? [
+              for (final r in section.rows)
+                if (!r.room) r.id,
+            ]
+          : const [],
+      bucketTitle: section.title,
+      sections: names,
+    );
+    // A bot card's threads, with its menu and, in a bot section, arranging.
+    void cardMenu(RosterSection section, RosterRow row) =>
+        !row.room && row.thread == null
+        ? unawaited(
+            _openBotThreads(
+              row,
+              onBotMenu: () => botMenu(section, row),
+              onArrange: section.bots && store.connected
+                  ? _startArranging
+                  : null,
+            ),
+          )
+        : botMenu(section, row);
+    bool movable(RosterSection section, RosterRow row) =>
+        section.bots && !row.room && row.thread == null && store.connected;
     Widget tile(
       RosterSection section,
       RosterRow row, {
@@ -760,30 +852,17 @@ class _HomePageState extends State<HomePage> {
           selected?.id == row.id &&
           selected?.room == row.room &&
           (row.thread == null || selected?.thread == row.thread);
-      void botMenu() => showRowActions(
-        context,
-        store,
-        row,
-        bucket: section.bots && query.isEmpty
-            ? [
-                for (final r in section.rows)
-                  if (!r.room) r.id,
-              ]
-            : const [],
-        bucketTitle: section.title,
-        sections: names,
-      );
       if (card) {
         return _RosterCard(
           store: store,
           row: row,
-          small: view == HomeView.smallCards,
+          small: small,
           twoLines: twoLines,
           selected: isSelected,
-          onTap: () => _open(row),
-          onLongPress: !row.room && row.thread == null
-              ? () => _openBotThreads(row, onBotMenu: botMenu)
-              : botMenu,
+          // While arranging, a tap on a card does nothing, as on an iPhone.
+          onTap: arranging ? () {} : () => _open(row),
+          onLongPress: () => cardMenu(section, row),
+          heldByBoard: movable(section, row),
         );
       }
       return RosterTile(
@@ -792,13 +871,45 @@ class _HomePageState extends State<HomePage> {
         selected: isSelected,
         density: density,
         onTap: () => _open(row),
-        onLongPress: botMenu,
+        onLongPress: () => botMenu(section, row),
       );
     }
 
     // Room for the floating bar (its 56 pt buttons, their margins and the
     // home indicator), so the last row can scroll clear of it.
     final barHeight = 12 + 56 + max(10.0, MediaQuery.paddingOf(context).bottom);
+    Widget board(RosterSection section) {
+      final rows = {for (final row in section.rows) row.id: row};
+      var ids = [for (final row in section.rows) row.id];
+      if (_orders[section.key] case final dropped?) {
+        ids = [
+          for (final id in dropped)
+            if (rows.containsKey(id)) id,
+          for (final id in ids)
+            if (!dropped.contains(id)) id,
+        ];
+      }
+      return CardBoard(
+        key: ValueKey('board-${section.key}'),
+        ids: ids,
+        columns: view.columns,
+        radius: _RosterCard.radius(small: small),
+        cardHeight: (twoLines) =>
+            _RosterCard.height(context, small: small, twoLines: twoLines),
+        wraps: (id, width) =>
+            view == HomeView.cards &&
+            _RosterCard.titleWraps(context, rows[id]!, width),
+        card: (id, twoLines) =>
+            tile(section, rows[id]!, card: true, twoLines: twoLines),
+        canMove: (id) => movable(section, rows[id]!),
+        arranging: arranging,
+        onArrange: _startArranging,
+        onHold: (id) => cardMenu(section, rows[id]!),
+        onReorder: (ids) => unawaited(_saveOrder(section.key, ids)),
+        bottomInset: barHeight.toDouble(),
+      );
+    }
+
     final list = ListView(
       key: const PageStorageKey('home-roster-list'),
       physics: const AlwaysScrollableScrollPhysics(),
@@ -811,35 +922,47 @@ class _HomePageState extends State<HomePage> {
             16,
             view == HomeView.list ? 1 : 8,
           ),
-          child: TextField(
-            controller: _query,
-            focusNode: _searchFocus,
-            onChanged: _typed,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: tr('봇, 그룹, 메시지 검색', 'Search bots, groups, messages'),
-              prefixIcon: const Icon(Icons.search),
-              filled: true,
-              fillColor: Theme.of(context).extension<SkinColors>()?.inset,
-              border: const OutlineInputBorder(
-                borderRadius: BorderRadius.all(Radius.circular(20)),
-                borderSide: BorderSide.none,
+          // While arranging, the search field fades and stays put so the cards
+          // under a finger don't move.
+          child: IgnorePointer(
+            ignoring: arranging,
+            child: AnimatedOpacity(
+              opacity: arranging ? 0.4 : 1,
+              duration: const Duration(milliseconds: 150),
+              child: TextField(
+                controller: _query,
+                focusNode: _searchFocus,
+                onChanged: _typed,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: tr(
+                    '봇, 그룹, 메시지 검색',
+                    'Search bots, groups, messages',
+                  ),
+                  prefixIcon: const Icon(Icons.search),
+                  filled: true,
+                  fillColor: Theme.of(context).extension<SkinColors>()?.inset,
+                  border: const OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(20)),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: const OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(20)),
+                    borderSide: BorderSide.none,
+                  ),
+                  suffixIcon: query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: tr('검색 지우기', 'Clear search'),
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _query.clear();
+                            _typed('');
+                          },
+                        ),
+                ),
               ),
-              enabledBorder: const OutlineInputBorder(
-                borderRadius: BorderRadius.all(Radius.circular(20)),
-                borderSide: BorderSide.none,
-              ),
-              suffixIcon: query.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: tr('검색 지우기', 'Clear search'),
-                      icon: const Icon(Icons.close),
-                      onPressed: () {
-                        _query.clear();
-                        _typed('');
-                      },
-                    ),
             ),
           ),
         ),
@@ -914,53 +1037,7 @@ class _HomePageState extends State<HomePage> {
             if (view == HomeView.list)
               for (final row in section.rows) tile(section, row)
             else
-              for (
-                var start = 0;
-                start < section.rows.length;
-                start += view.columns
-              )
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final end = min(
-                        start + view.columns,
-                        section.rows.length,
-                      );
-                      // One wrapped description gives the whole row a second
-                      // line, so the cards beside it stay the same height.
-                      final wraps =
-                          view == HomeView.cards &&
-                          section.rows
-                              .sublist(start, end)
-                              .any(
-                                (row) => _RosterCard.titleWraps(
-                                  context,
-                                  row,
-                                  (constraints.maxWidth -
-                                          12 * (view.columns - 1)) /
-                                      view.columns,
-                                ),
-                              );
-                      return Row(
-                        spacing: 12,
-                        children: [
-                          for (var i = start; i < start + view.columns; i++)
-                            Expanded(
-                              child: i < section.rows.length
-                                  ? tile(
-                                      section,
-                                      section.rows[i],
-                                      card: true,
-                                      twoLines: wraps,
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
+              board(section),
           ],
         if (query.length >= 2 && (_hits.isNotEmpty || _searching)) ...[
           SectionLabel(
@@ -988,8 +1065,17 @@ class _HomePageState extends State<HomePage> {
       },
       child: _RosterMotion(
         view: view,
-        onChange: query.isEmpty ? settings?.setHomeView : null,
-        child: list,
+        onChange: query.isEmpty && settings != null
+            ? (next) {
+                _arranging = false;
+                unawaited(settings.setHomeView(next));
+              }
+            : null,
+        // While arranging, a tap beside the cards ends it.
+        child: GestureDetector(
+          onTap: arranging ? _stopArranging : null,
+          child: list,
+        ),
       ),
     );
   }
@@ -1239,6 +1325,7 @@ class _RosterCard extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.twoLines = false,
+    this.heldByBoard = false,
   });
 
   final Workspace store;
@@ -1251,8 +1338,30 @@ class _RosterCard extends StatelessWidget {
   /// Room for a description on two lines (large cards).
   final bool twoLines;
 
+  /// The board picks this card up on a long press, so only screen readers
+  /// get [onLongPress].
+  final bool heldByBoard;
+
   static TextStyle? _titleStyle(BuildContext context) =>
       Theme.of(context).textTheme.bodyMedium;
+
+  static double radius({required bool small}) => small ? 16 : 22;
+
+  static double height(
+    BuildContext context, {
+    required bool small,
+    required bool twoLines,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final extraTextHeight =
+        (scaler.scale(18) - 18).clamp(0.0, double.infinity) * 3;
+    final titleStyle = _titleStyle(context);
+    final secondLine = !small && twoLines
+        ? scaler.scale(titleStyle?.fontSize ?? 14) *
+              (titleStyle?.height ?? 1.43)
+        : 0.0;
+    return (small ? 120 : 166) + extraTextHeight + secondLine;
+  }
 
   /// Whether [row]'s description overflows one line on a card [width] wide.
   static bool titleWraps(BuildContext context, RosterRow row, double width) {
@@ -1287,22 +1396,12 @@ class _RosterCard extends StatelessWidget {
         : tr('준비됨', 'Ready');
     final title = field(row.item, 'title')?.trim() ?? '';
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(small ? 16 : 22),
+      borderRadius: BorderRadius.circular(radius(small: small)),
       side: selected
           ? BorderSide(color: scheme.primary, width: 2)
           : BorderSide.none,
     );
-    final extraTextHeight =
-        (MediaQuery.textScalerOf(context).scale(18) - 18).clamp(
-          0.0,
-          double.infinity,
-        ) *
-        3;
     final titleStyle = _titleStyle(context);
-    final secondLine = !small && twoLines
-        ? MediaQuery.textScalerOf(context).scale(titleStyle?.fontSize ?? 14) *
-              (titleStyle?.height ?? 1.43)
-        : 0.0;
     return Semantics(
       container: true,
       button: true,
@@ -1336,9 +1435,9 @@ class _RosterCard extends StatelessWidget {
           ),
           child: InkWell(
             onTap: onTap,
-            onLongPress: onLongPress,
+            onLongPress: heldByBoard ? null : onLongPress,
             child: SizedBox(
-              height: (small ? 120 : 166) + extraTextHeight + secondLine,
+              height: height(context, small: small, twoLines: twoLines),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   8,
