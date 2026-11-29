@@ -1726,6 +1726,41 @@ void main() {
       store.dispose();
     });
 
+    testWidgets('notification settings open with a short note on top', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(360, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = Workspace(storage: const FlutterSecureStorage());
+      final settings = AppSettings();
+      addTearDown(store.dispose);
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        AppSettingsScope(
+          settings: settings,
+          child: MaterialApp(home: SettingsPage(store: store)),
+        ),
+      );
+      await tester.tap(find.text('알림'));
+      await tester.pumpAndSettle();
+      final note = find.text(keepWords('컴퓨터와 실시간 연결이 유지되는 동안 기기 알림을 받아요.'));
+      expect(note, findsOneWidget);
+      expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
+      // the note leads the tab instead of trailing the switches
+      expect(
+        tester.getBottomLeft(note).dy,
+        lessThan(tester.getTopLeft(find.text('기기 알림')).dy),
+      );
+      expect(
+        find.descendant(of: find.byType(SurfacePanel), matching: note),
+        findsNothing,
+      );
+      final lines =
+          tester.getSize(note).height /
+          tester.widget<Text>(note).style!.fontSize!;
+      expect(lines, lessThan(3.2));
+    });
+
     testWidgets('settings let the app language be picked', (tester) async {
       await tester.binding.setSurfaceSize(const Size(800, 2400));
       addTearDown(() => tester.binding.setSurfaceSize(null));

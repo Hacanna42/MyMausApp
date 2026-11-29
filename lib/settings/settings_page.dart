@@ -290,6 +290,14 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
       if (_section == _SettingsSection.notifications)
+        _SettingsNote(
+          icon: Icons.info_outline_rounded,
+          text: tr(
+            keepWords('컴퓨터와 실시간 연결이 유지되는 동안 기기 알림을 받아요.'),
+            'You get notifications while the live connection to your computer stays on.',
+          ),
+        ),
+      if (_section == _SettingsSection.notifications)
         _SettingsGroup(
           tr('기기 알림', 'Phone notifications'),
           children: [
@@ -370,19 +378,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 tr(
                   '대화별 작업 상태를 기기 알림에서 확인해요.',
                   'See how each chat\'s work is going in your notifications.',
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
-              child: Text(
-                tr(
-                  '컴퓨터와 실시간 연결이 유지되는 동안 기기 알림을 받아요.',
-                  'You get notifications while the live connection to your computer stays on.',
-                ),
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
@@ -558,6 +553,39 @@ class _SettingValue extends StatelessWidget {
         const SizedBox(width: 4),
         const Icon(Icons.chevron_right, size: 18),
       ],
+    );
+  }
+}
+
+/// A quiet line of context at the top of a settings tab: an icon and a
+/// sentence or two, in the skin's secondary text colour.
+class _SettingsNote extends StatelessWidget {
+  const _SettingsNote({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: MergeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
