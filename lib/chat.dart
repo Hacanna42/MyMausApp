@@ -678,7 +678,11 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
                 2;
       final toolbarHeight = 76.0 + max(nameHeight, 18.0) + threadHeight;
       final topInset = toolbarHeight + MediaQuery.paddingOf(context).top;
-      final saved = identical(store.active, chat) && store.showingSavedChat;
+      // While the newest page is on its way the saved copy is only a
+      // placeholder, so the note waits for the load to fail or the phone to
+      // be offline.
+      final saved =
+          identical(store.active, chat) && store.showingSavedChat && !loading;
       final warning = saved
           ? tr('마지막으로 동기화한 대화예요.', 'This is the chat as it was last synced.')
           : store.connectionWarning;
@@ -893,6 +897,20 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
                         busy,
                         warning == null ? topInset : 0,
                       ),
+                      if (_awaitingPage)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: LinearProgressIndicator(
+                            minHeight: 2,
+                            backgroundColor: Colors.transparent,
+                            semanticsLabel: tr(
+                              '대화를 불러오고 있어요',
+                              'Loading the chat',
+                            ),
+                          ),
+                        ),
                       if (farFromLatest && !store.viewingSearch)
                         Positioned(
                           right: 14,
@@ -949,20 +967,35 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
     },
   );
 
+  /// Whether the first page is still on its way, maybe behind the rows
+  /// the phone already had.
+  bool get _awaitingPage =>
+      loading &&
+      error == null &&
+      (!identical(store.active, chat) ||
+          store.transcript.isEmpty ||
+          store.showingSavedChat);
+
+  /// What the phone already knows of this chat while its first page loads:
+  /// the copy kept offline, or else the newest line the home list showed.
+  /// With neither the transcript draws placeholder bubbles.
+  TranscriptPreview _known() {
+    final saved = store.savedChat(chat.thread);
+    if (saved != null && saved.rows.isNotEmpty) return saved;
+    final last = _homeFeed.last[chat.thread];
+    return (rows: [?last], leaf: null);
+  }
+
   Widget _transcript(BuildContext context, bool busy, double topInset) {
-    final preview = store.viewingSearch;
-    if (loading &&
-        (!identical(store.active, chat) || store.transcript.isEmpty)) {
-      return Padding(
-        padding: EdgeInsets.only(top: topInset),
-        child: const Center(child: CircularProgressIndicator()),
-      );
-    }
+    final searching = store.viewingSearch;
+    final opening =
+        loading && (!identical(store.active, chat) || store.transcript.isEmpty);
     return TranscriptView(
       store: store,
       chat: chat,
       controller: scroll,
       topInset: topInset,
+      preview: opening ? _known() : null,
       busy: busy,
       empty: Center(
         child: Padding(
@@ -997,13 +1030,13 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
       focusKey: focusKey,
       focusMessage: focusing,
       highlighted: highlighted,
-      onReply: preview
+      onReply: searching
           ? null
           : (message) {
               final input = store.draftFor(chat);
               if (!input.sending) input.setReply(message);
             },
-      onEdit: preview ? null : _edit,
+      onEdit: searching ? null : _edit,
     );
   }
 }

@@ -911,6 +911,13 @@ class Workspace extends ChangeNotifier {
 
   bool hasSavedChat(String thread) => _savedThreads.containsKey(thread);
 
+  /// The copy of [thread] kept on this phone, which [open] shows first.
+  ({List<Json> rows, String? leaf})? savedChat(String thread) {
+    final saved = _savedThreads[thread];
+    if (saved == null) return null;
+    return (rows: objects(saved['rows']), leaf: field(saved, 'leaf'));
+  }
+
   /// The thread of [bot] last opened on this phone, while it is still open,
   /// so tapping the bot opens it again, after a restart too.
   String? openedThread(Json bot) {

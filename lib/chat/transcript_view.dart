@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 
@@ -46,6 +48,9 @@ class _TranscriptLayout {
   Json last(Json row) => runs[row['id']]?.last ?? row;
 }
 
+/// Rows already on the phone, shown while a chat's first page loads.
+typedef TranscriptPreview = ({List<Json> rows, String? leaf});
+
 /// Renders the loaded transcript. ChatPage owns paging and navigation.
 class TranscriptView extends StatefulWidget {
   const TranscriptView({
@@ -60,6 +65,7 @@ class TranscriptView extends StatefulWidget {
     required this.onPrefetch,
     required this.onRetryHistory,
     required this.focusKey,
+    this.preview,
     this.focusMessage,
     this.highlighted,
     this.onReply,
@@ -70,6 +76,11 @@ class TranscriptView extends StatefulWidget {
   final Conversation chat;
   final ScrollController controller;
   final double topInset;
+
+  /// While the first page loads: what the phone already knows of the chat,
+  /// laid out like the page that replaces it so nothing jumps. With no rows
+  /// it shows [TranscriptSkeleton]. Null shows the loaded transcript.
+  final TranscriptPreview? preview;
   final bool busy;
   final Widget empty;
   final bool historyFailed;
@@ -97,20 +108,26 @@ class _TranscriptViewState extends State<TranscriptView> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final chat = widget.chat;
-    final source = (store.transcript, store.visibleLeaf, chat.room);
+    final preview = widget.preview;
+    final source = preview == null
+        ? (store.transcript, store.visibleLeaf, chat.room)
+        : (preview.rows, preview.leaf, chat.room);
     if (source != _source) {
       _source = source;
       _layout = _TranscriptLayout(source.$1, source.$2, source.$3);
     }
     final layout = _layout;
     final rows = layout.rows;
+    if (preview != null && rows.isEmpty) {
+      return TranscriptSkeleton(topInset: widget.topInset);
+    }
     final streaming = store.streaming[chat.thread] ?? '';
     final waitingForReply =
         widget.busy && pendingRequest(rows.lastOrNull) == null;
     final live =
         !store.viewingSearch && (waitingForReply || streaming.isNotEmpty);
     final tail = live ? 1 : 0;
-    final hasOlder = store.transcriptHasOlder;
+    final hasOlder = preview == null && store.transcriptHasOlder;
     if (rows.isEmpty && !live && !hasOlder) return widget.empty;
     final cardSource = (store, chat, store.messages);
     if (cardSource != _cardSource) {
@@ -163,8 +180,12 @@ class _TranscriptViewState extends State<TranscriptView> {
       ),
     );
     return LayoutBuilder(
-      builder: (context, constraints) =>
-          TranscriptWidth(width: constraints.maxWidth, child: list),
+      builder: (context, constraints) => TranscriptWidth(
+        width: constraints.maxWidth,
+        // A preview only holds the place of the page about to load, so its
+        // cards and menus wait for the real rows.
+        child: IgnorePointer(ignoring: preview != null, child: list),
+      ),
     );
   }
 
@@ -227,6 +248,66 @@ class _TranscriptViewState extends State<TranscriptView> {
       child: Spotlight(
         lit: focused && widget.highlighted != null,
         child: child,
+      ),
+    );
+  }
+}
+
+/// Stand-in bubbles for a chat with nothing on the phone yet, laid out like
+/// the transcript that replaces them.
+class TranscriptSkeleton extends StatelessWidget {
+  const TranscriptSkeleton({super.key, required this.topInset});
+
+  final double topInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final theirs = bubbleColors(context, false).fill;
+    final mine = Color.alphaBlend(
+      bubbleColors(context, true).fill.withValues(alpha: .18),
+      theirs,
+    );
+    final gap = rowGap(context);
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = min(constraints.maxWidth * .87, maxRowWidth);
+          Widget bubble(double share, double height, {bool own = false}) =>
+              Align(
+                alignment: own
+                    ? AlignmentDirectional.centerEnd
+                    : AlignmentDirectional.centerStart,
+                child: Container(
+                  width: width * share,
+                  height: height,
+                  decoration: BoxDecoration(
+                    color: own ? mine : theirs,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+              );
+          // Reversed like the transcript, so the newest sits at the bottom
+          // and a short screen clips the oldest.
+          return ListView(
+            reverse: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(12, topInset + 10, 12, 10),
+            children: [
+              Padding(
+                padding: EdgeInsets.only(bottom: gap),
+                child: bubble(.76, 64),
+              ),
+              Padding(
+                padding: EdgeInsets.only(bottom: gap),
+                child: bubble(.4, 40, own: true),
+              ),
+              Padding(
+                padding: EdgeInsets.only(bottom: gap),
+                child: bubble(.62, 40),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

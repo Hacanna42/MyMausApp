@@ -19,7 +19,9 @@ import 'package:mymausbot/chat/model_sheet.dart';
 import 'package:mymausbot/chat/quick_replies.dart';
 import 'package:mymausbot/chat/room_sheet.dart';
 import 'package:mymausbot/chat/transcript.dart';
+import 'package:mymausbot/chat/transcript_view.dart' show TranscriptSkeleton;
 import 'package:mymausbot/chat/transfer.dart';
+import 'package:mymausbot/home/roster.dart' show HomeFeed;
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/settings/app_settings.dart';
 import 'package:mymausbot/settings/app_skin.dart';
@@ -167,6 +169,32 @@ class _QuietWorkspace extends Workspace {
   Future<void> open(Conversation chat) async {
     active = chat;
     messages = history;
+    changed();
+  }
+}
+
+/// Opens like the real workspace: the copy kept on the phone at once, the
+/// first page only once [page] completes.
+class _SlowWorkspace extends _QuietWorkspace {
+  _SlowWorkspace(super.history, {this.saved});
+
+  final ({List<Json> rows, String? leaf})? saved;
+  final page = Completer<void>();
+
+  @override
+  ({List<Json> rows, String? leaf})? savedChat(String thread) => saved;
+
+  @override
+  Future<void> open(Conversation chat) async {
+    active = chat;
+    messages = [...?saved?.rows];
+    activeLeaf = saved?.leaf;
+    showingSavedChat = saved != null;
+    changed();
+    await page.future;
+    messages = history;
+    activeLeaf = null;
+    showingSavedChat = false;
     changed();
   }
 }
@@ -1559,6 +1587,94 @@ https://example.org/article#heading
       rects.bubble.width,
       inInclusiveRange(420 * .87 - 40, 420 * .87 + .01),
     );
+  });
+
+  testWidgets('a chat opens on what the phone already knows', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
+    Finder row(String id) => find.byWidgetPredicate(
+      (widget) => widget is MessageRow && widget.message['id'] == id,
+    );
+    final line = find.byType(LinearProgressIndicator);
+    final skeleton = find.byType(TranscriptSkeleton);
+    final synced = find.text('마지막으로 동기화한 대화예요.');
+    Future<_SlowWorkspace> open(
+      List<Json> history, {
+      Json? homeLast,
+      ({List<Json> rows, String? leaf})? saved,
+    }) async {
+      final store = _SlowWorkspace(history, saved: saved);
+      addTearDown(store.dispose);
+      final feed = HomeFeed(store);
+      addTearDown(feed.dispose);
+      if (homeLast != null) feed.last = {chat.thread: homeLast};
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: mausTheme(Brightness.light),
+          home: ChatPage(store: store, chat: chat, homeFeed: feed),
+        ),
+      );
+      return store;
+    }
+
+    // The newest line from the home list shows at once, where the loaded
+    // page puts it, with a thin line while the rest arrives.
+    final older = bot('older', null, 1);
+    final newest = {...bot('newest', 'older', 2), 'at': 1000000};
+    var store = await open([older, newest], homeLast: newest);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(row('newest'), findsOneWidget);
+    expect(line, findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    final before = tester.getRect(row('newest'));
+    expect(row('older'), findsNothing);
+    store.page.complete();
+    await tester.pumpAndSettle();
+    expect(row('older'), findsOneWidget);
+    expect(tester.getRect(row('newest')).bottom, before.bottom);
+    expect(line, findsNothing);
+
+    // The copy kept on the phone shows from the first frame, without the
+    // offline note while the newest page is on its way.
+    store = await open(
+      [older, newest],
+      saved: (rows: [older], leaf: 'older'),
+      homeLast: newest,
+    );
+    expect(row('older'), findsOneWidget);
+    expect(row('newest'), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(row('older'), findsOneWidget);
+    expect(line, findsOneWidget);
+    expect(synced, findsNothing);
+    store.page.complete();
+    await tester.pumpAndSettle();
+    expect(row('newest'), findsOneWidget);
+    expect(line, findsNothing);
+
+    // With nothing known, placeholder bubbles hold the place in light and
+    // dark, and an empty chat still invites the first message.
+    for (final brightness in Brightness.values) {
+      store = _SlowWorkspace([]);
+      addTearDown(store.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: mausTheme(brightness),
+          home: ChatPage(store: store, chat: chat),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(skeleton, findsOneWidget);
+      expect(line, findsOneWidget);
+      expect(find.text('메시지를 보내 대화를 시작해 보세요.'), findsNothing);
+      store.page.complete();
+      await tester.pumpAndSettle();
+      expect(skeleton, findsNothing);
+      expect(line, findsNothing);
+      expect(find.text('메시지를 보내 대화를 시작해 보세요.'), findsOneWidget);
+    }
   });
 
   testWidgets('saving a message edit leaves the conversation mounted', (
