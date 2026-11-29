@@ -77,8 +77,8 @@ class _SettingsPageState extends State<SettingsPage> {
       SnackBar(
         content: Text(
           tr(
-            'Android 설정에서 MyMaus 알림을 허용해 주세요.',
-            'Allow MyMaus notifications in Android settings.',
+            'Android 설정에서 MyMausApp 알림을 허용해 주세요.',
+            'Allow MyMausApp notifications in Android settings.',
           ),
         ),
         action: SnackBarAction(
@@ -88,8 +88,8 @@ class _SettingsPageState extends State<SettingsPage> {
               notice(
                 context,
                 tr(
-                  '기기 설정의 앱 목록에서 MyMaus의 알림을 열어 주세요.',
-                  'Find MyMaus in your phone\'s app list and turn on its notifications.',
+                  '기기 설정의 앱 목록에서 MyMausApp의 알림을 열어 주세요.',
+                  'Find MyMausApp in your phone\'s app list and turn on its notifications.',
                 ),
               );
             }
@@ -453,7 +453,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ListTile(
               leading: const Icon(Icons.info_outline),
-              title: const Text('MyMaus'),
+              title: const Text('MyMausApp'),
               subtitle: Text(
                 tr(
                   '버전 $appVersion · OpenMausBot용 독립 클라이언트\nhacanna42가 만들었어요',
@@ -468,7 +468,7 @@ class _SettingsPageState extends State<SettingsPage> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showLicensePage(
                 context: context,
-                applicationName: 'MyMaus',
+                applicationName: 'MyMausApp',
                 applicationVersion: appVersion,
                 applicationLegalese: '© 2026 hacanna42',
               ),

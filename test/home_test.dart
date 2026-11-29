@@ -19,7 +19,9 @@ import 'package:mymausbot/settings/app_settings.dart';
 import 'package:mymausbot/settings/app_skin.dart';
 import 'package:mymausbot/settings/settings_page.dart';
 import 'package:mymausbot/settings/skin_picker.dart';
+import 'package:mymausbot/share/share_payload.dart';
 import 'package:mymausbot/ui_common.dart';
+import 'package:mymausbot/voice/dictation.dart';
 import 'package:mymausbot/workspace.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -837,7 +839,7 @@ void main() {
         tester.getRect(computer).overlaps(tester.getRect(status)),
         isFalse,
       );
-      expect(find.text('MyMaus'), findsNothing);
+      expect(find.textContaining('MyMaus'), findsNothing);
       expect(find.text('연결됨'), findsNothing);
 
       await tester.tap(name);
@@ -869,7 +871,7 @@ void main() {
     testWidgets('welcome first, then the unpaired screen', (tester) async {
       await tester.pumpWidget(const MyMaus());
       await tester.pumpAndSettle();
-      expect(find.text('MyMaus에 오신 걸 환영해요'), findsOneWidget);
+      expect(find.text('MyMausApp에 오신 걸 환영해요'), findsOneWidget);
       expect(find.text('컴퓨터 연결'), findsOneWidget);
       await tester.ensureVisible(find.text('나중에 할게요'));
       await tester.tap(find.text('나중에 할게요'));
@@ -885,7 +887,7 @@ void main() {
       await tester.pumpWidget(const MyMaus());
       await tester.pumpAndSettle();
       expect(appLanguage, AppLanguage.en);
-      expect(find.text('Welcome to MyMaus'), findsOneWidget);
+      expect(find.text('Welcome to MyMausApp'), findsOneWidget);
       expect(find.textContaining(RegExp('[가-힣]')), findsNothing);
     });
 
@@ -916,14 +918,14 @@ void main() {
       await tester.pumpWidget(MyMaus(settings: settings));
       await tester.pumpAndSettle();
       expect(appLanguage, AppLanguage.en);
-      expect(find.text('Welcome to MyMaus'), findsOneWidget);
+      expect(find.text('Welcome to MyMausApp'), findsOneWidget);
 
       // Back to the phone's Korean on the same screen, without starting over.
       await tester.runAsync(() => settings.setLanguage(LanguageChoice.phone));
       await tester.pumpAndSettle();
       expect(appLanguage, AppLanguage.ko);
-      expect(find.text('MyMaus에 오신 걸 환영해요'), findsOneWidget);
-      expect(find.text('Welcome to MyMaus'), findsNothing);
+      expect(find.text('MyMausApp에 오신 걸 환영해요'), findsOneWidget);
+      expect(find.text('Welcome to MyMausApp'), findsNothing);
       expect(told, ['en', null]);
     });
 
@@ -1767,10 +1769,24 @@ void main() {
       await tester.pumpAndSettle();
       final licenses = find.text('오픈소스 라이선스');
       expect(find.textContaining('hacanna42가 만들었어요'), findsOneWidget);
+      // the app is called by its full name, MyMausApp
+      expect(find.widgetWithText(ListTile, 'MyMausApp'), findsOneWidget);
+      expect(find.text('MyMaus'), findsNothing);
       await tester.tap(licenses);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('© 2026 hacanna42'), findsOneWidget);
+      expect(find.text('MyMausApp'), findsWidgets);
+    });
+
+    test('sharing and microphone help call the app MyMausApp', () {
+      expect(DictationCopy.micDenied, contains('MyMausApp의 마이크'));
+      expect(ShareCopy.title, 'MyMausApp으로 보내기');
+      expect(ShareCopy.notPaired, startsWith('먼저 MyMausApp을'));
+      appLanguage = AppLanguage.en;
+      addTearDown(() => appLanguage = AppLanguage.ko);
+      expect(ShareCopy.title, 'Send to MyMausApp');
+      expect(DictationCopy.micDenied, contains('for MyMausApp'));
     });
 
     testWidgets(

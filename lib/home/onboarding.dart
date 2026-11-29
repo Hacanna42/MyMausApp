@@ -73,7 +73,7 @@ class WelcomePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 26),
                   Text(
-                    tr('MyMaus에 오신 걸 환영해요', 'Welcome to MyMaus'),
+                    tr('MyMausApp에 오신 걸 환영해요', 'Welcome to MyMausApp'),
                     style: TextStyle(
                       fontSize: 29,
                       height: 1.2,

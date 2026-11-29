@@ -179,8 +179,8 @@ class _WidgetTargetPage extends StatelessWidget {
                 title: Text(tr('작업 현황', 'Work overview')),
                 subtitle: Text(
                   tr(
-                    '위젯을 누르면 MyMaus 홈을 열어요.',
-                    'Tapping the widget opens MyMaus home.',
+                    '위젯을 누르면 MyMausApp 홈을 열어요.',
+                    'Tapping the widget opens MyMausApp home.',
                   ),
                 ),
                 selected: current == null,

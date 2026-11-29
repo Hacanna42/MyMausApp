@@ -55,8 +55,8 @@ class EncryptedRoute {
     if (value['v'] is int && (value['v'] as int) > 1) {
       throw FormatException(
         tr(
-          '이 컴퓨터에 연결하려면 MyMaus를 업데이트해 주세요.',
-          'Update MyMaus to connect to this computer.',
+          '이 컴퓨터에 연결하려면 MyMausApp을 업데이트해 주세요.',
+          'Update MyMausApp to connect to this computer.',
         ),
       );
     }

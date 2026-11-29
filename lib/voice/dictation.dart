@@ -19,8 +19,8 @@ class DictationCopy {
   static String get failed =>
       tr('말씀하신 내용을 받아쓰지 못했어요.', 'Couldn\'t catch what you said.');
   static String get micDenied => tr(
-    '받아쓰기를 하려면 마이크 권한이 필요해요. 설정에서 MyMaus의 마이크를 허용해 주세요.',
-    'Dictation needs the microphone. Allow the microphone for MyMaus in Settings.',
+    '받아쓰기를 하려면 마이크 권한이 필요해요. 설정에서 MyMausApp의 마이크를 허용해 주세요.',
+    'Dictation needs the microphone. Allow the microphone for MyMausApp in Settings.',
   );
   static String get micFailed =>
       tr('마이크를 시작하지 못했어요.', "The microphone didn't start.");

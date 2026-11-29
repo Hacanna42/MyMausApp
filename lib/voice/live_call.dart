@@ -49,12 +49,12 @@ class CallCopy {
     'Your computer has no voice call key. Add one on your computer in OpenMausBot settings → Voice call.',
   );
   static String get micDenied => tr(
-    '마이크 권한이 없어요. 휴대폰 설정에서 MyMaus의 마이크를 허용해 주세요.',
-    'MyMaus can\'t use the microphone. Allow it in your phone settings.',
+    '마이크 권한이 없어요. 휴대폰 설정에서 MyMausApp의 마이크를 허용해 주세요.',
+    'MyMausApp can\'t use the microphone. Allow it in your phone settings.',
   );
   static String get relayed => tr(
-    '컴퓨터의 음성 통화 공급자(Fish Audio·Gemini·ElevenLabs)는 아직 MyMaus에서 걸 수 없어요. OpenAI 또는 Azure로 바꾸면 걸 수 있어요.',
-    'MyMaus can\'t call with your computer\'s voice provider (Fish Audio, Gemini, ElevenLabs) yet. Switch to OpenAI or Azure to call.',
+    '컴퓨터의 음성 통화 공급자(Fish Audio·Gemini·ElevenLabs)는 아직 MyMausApp에서 걸 수 없어요. OpenAI 또는 Azure로 바꾸면 걸 수 있어요.',
+    'MyMausApp can\'t call with your computer\'s voice provider (Fish Audio, Gemini, ElevenLabs) yet. Switch to OpenAI or Azure to call.',
   );
   static String get noOffer =>
       tr('휴대폰에서 통화를 준비하지 못했어요.', 'Couldn\'t set up the call on this phone.');

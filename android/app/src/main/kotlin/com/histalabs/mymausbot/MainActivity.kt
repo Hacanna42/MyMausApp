@@ -172,7 +172,7 @@ class MainActivity : FlutterActivity() {
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicBuilder
                     .setSmallIcon(R.drawable.mymaus_status_icon)
-                    .setContentTitle("MyMaus")
+                    .setContentTitle("MyMausApp")
                     .setContentText(context.getString(R.string.notice_hidden))
                     .build())
                 .setOnlyAlertOnce(true)

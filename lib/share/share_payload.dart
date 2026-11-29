@@ -10,7 +10,7 @@ import '../app_language.dart';
 /// User-facing share copy (`share.*`).
 class ShareCopy {
   ShareCopy._();
-  static String get title => tr('MyMaus로 보내기', 'Send to MyMaus');
+  static String get title => tr('MyMausApp으로 보내기', 'Send to MyMausApp');
   static String get preparing =>
       tr('공유할 내용을 준비하고 있어요…', 'Getting your share ready…');
   static String get reading =>
@@ -39,8 +39,10 @@ class ShareCopy {
     '아직 보낼 수 있는 봇이나 그룹이 없어요. 컴퓨터에서 먼저 만들어 주세요.',
     "You don't have a bot or group to send this to yet. Make one on your computer first.",
   );
-  static String get notPaired =>
-      tr('먼저 MyMaus를 컴퓨터와 연결해 주세요.', 'Connect MyMaus to your computer first.');
+  static String get notPaired => tr(
+    '먼저 MyMausApp을 컴퓨터와 연결해 주세요.',
+    'Connect MyMausApp to your computer first.',
+  );
   static String get nothing => tr(
     '보낼 수 있는 텍스트, 링크, 사진 또는 문서가 없어요.',
     "There's no text, link, photo, or document to send.",

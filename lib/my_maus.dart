@@ -102,7 +102,7 @@ class _MyMausState extends State<MyMaus> with WidgetsBindingObserver {
     child: ListenableBuilder(
       listenable: settings,
       builder: (context, _) => MaterialApp(
-        title: 'MyMaus',
+        title: 'MyMausApp',
         debugShowCheckedModeBanner: false,
         locale: appLanguage.locale,
         supportedLocales: [for (final l in AppLanguage.values) l.locale],
@@ -503,7 +503,7 @@ class _DashboardState extends State<Dashboard> {
     }
     if (store.pairingIssue case final issue?) {
       return Scaffold(
-        appBar: AppBar(title: const Text('MyMaus')),
+        appBar: AppBar(title: const Text('MyMausApp')),
         body: SafeArea(
           child: PairingRecoveryView(
             issue: issue,
@@ -525,7 +525,7 @@ class _DashboardState extends State<Dashboard> {
         );
       }
       return Scaffold(
-        appBar: AppBar(title: const Text('MyMaus')),
+        appBar: AppBar(title: const Text('MyMausApp')),
         body: SafeArea(
           child: UnpairedView(
             onConnect: _pair,
