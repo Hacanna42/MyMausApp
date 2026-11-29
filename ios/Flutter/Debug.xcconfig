@@ -1,0 +1,5 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
+#include "Generated.xcconfig"
+
+// Build debug simulators for the Mac's architecture. Xcode 27's lipo verifies one architecture per call.
+ARCHS[sdk=iphonesimulator*] = $(NATIVE_ARCH_ACTUAL)

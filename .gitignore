@@ -1,0 +1,84 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Local Android signing files and packages
+**/key.properties
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.apk
+*.apks
+*.aab
+*.ipa
+*.xcarchive/
+*.dSYM/
+*.idsig
+*.keystore
+*.jks
+*.p12
+*.pfx
+
+# Environment, credentials, and local test data
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.sample
+**/local.properties
+**/android-signing.properties
+secrets/
+/.qa/
+**/qa.env
+**/pairing-latest.json
+
+# Exported build files
+/artifacts/
+
+# Promo film, its editing files and other videos, kept locally (too large for git;
+# the README film is uploaded to GitHub as an attachment instead)
+/promo/
+*.mp4
+*.mov
+*.webm

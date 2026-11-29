@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_widget_label">MyMaus activity</string>
+    <string name="home_widget_preview">See how your chats are doing</string>
+    <string name="home_widget_open">Open MyMaus</string>
+    <string name="home_widget_pair">Connect your computer</string>
+    <string name="home_widget_offline">Your computer isn’t reachable</string>
+    <string name="home_widget_quiet">Nothing running</string>
+    <string name="home_widget_counts">%1$d working · %2$d for you</string>
+    <string name="home_widget_updated">Updated %1$s</string>
+    <string name="home_widget_open_chat">Open chat</string>
+    <string name="home_widget_settings">MyMaus widget settings</string>
+</resources>

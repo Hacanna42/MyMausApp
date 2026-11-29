@@ -1,0 +1,5 @@
+"NSCameraUsageDescription" = "컴퓨터의 페어링 QR 코드를 스캔할 때 카메라를 사용해요.";
+"NSLocalNetworkUsageDescription" = "같은 네트워크에 있는 컴퓨터에 연결해요.";
+"NSMicrophoneUsageDescription" = "음성 입력과 대화에 마이크를 사용해요.";
+"NSPhotoLibraryUsageDescription" = "저장한 QR 코드와 첨부할 사진을 고를 때 사진 보관함을 사용해요.";
+"NSSpeechRecognitionUsageDescription" = "말한 내용을 대화 입력창에 글로 적어요.";

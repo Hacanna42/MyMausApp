@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_widget_label">MyMaus 작업 현황</string>
+    <string name="home_widget_preview">대화 상태를 확인해요</string>
+    <string name="home_widget_open">MyMaus 열기</string>
+    <string name="home_widget_pair">컴퓨터를 연결해 주세요</string>
+    <string name="home_widget_offline">컴퓨터에 연결할 수 없어요</string>
+    <string name="home_widget_quiet">진행 중인 작업이 없어요</string>
+    <string name="home_widget_counts">작업 %1$d개 · 응답 필요 %2$d개</string>
+    <string name="home_widget_updated">%1$s 갱신</string>
+    <string name="home_widget_open_chat">대화 열기</string>
+    <string name="home_widget_settings">MyMaus 위젯 설정</string>
+</resources>

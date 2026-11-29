@@ -1,0 +1,238 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
+
+import '../app_language.dart';
+import '../home/roster.dart' show pendingRequest;
+import '../protocol.dart';
+import '../ui_common.dart';
+import '../workspace.dart';
+import 'cards.dart';
+import 'message_row.dart';
+import 'swipe_reply.dart';
+import 'transcript.dart';
+
+/// The readable rows and their positions within a message snapshot.
+class _TranscriptLayout {
+  _TranscriptLayout(List<Json> messages, String? leaf, bool room)
+    : index = TranscriptIndex(messages) {
+    List<Json>? run;
+    for (final message in index.branch(leaf)) {
+      if (!TranscriptCards.showsMessage(message, room: room)) continue;
+      // Changes that applied on their own in a row share their first row.
+      if (message['id'] != null && TranscriptCards.folds(message)) {
+        if (run != null) {
+          run.add(message);
+          continue;
+        }
+        run = runs[message['id']] = [message];
+      } else {
+        run = null;
+      }
+      rows.add(message);
+    }
+    for (final (index, row) in rows.indexed) {
+      positions[row['id']] = rows.length - 1 - index;
+    }
+  }
+
+  final TranscriptIndex index;
+  final rows = <Json>[];
+  final positions = <Object?, int>{};
+
+  /// Folded runs by the id of the row that shows them.
+  final runs = <Object?, List<Json>>{};
+
+  /// The latest message a row stands for.
+  Json last(Json row) => runs[row['id']]?.last ?? row;
+}
+
+/// Renders the loaded transcript. ChatPage owns paging and navigation.
+class TranscriptView extends StatefulWidget {
+  const TranscriptView({
+    super.key,
+    required this.store,
+    required this.chat,
+    required this.controller,
+    required this.topInset,
+    required this.busy,
+    required this.empty,
+    required this.historyFailed,
+    required this.onPrefetch,
+    required this.onRetryHistory,
+    required this.focusKey,
+    this.focusMessage,
+    this.highlighted,
+    this.onReply,
+    this.onEdit,
+  });
+
+  final Workspace store;
+  final Conversation chat;
+  final ScrollController controller;
+  final double topInset;
+  final bool busy;
+  final Widget empty;
+  final bool historyFailed;
+  final VoidCallback onPrefetch;
+  final VoidCallback onRetryHistory;
+  final GlobalKey focusKey;
+  final String? focusMessage;
+  final String? highlighted;
+  final ValueChanged<Json>? onReply;
+  final ValueChanged<Json>? onEdit;
+
+  @override
+  State<TranscriptView> createState() => _TranscriptViewState();
+}
+
+class _TranscriptViewState extends State<TranscriptView> {
+  static const _historyLookAhead = 480.0;
+
+  (List<Json>, String?, bool)? _source;
+  late _TranscriptLayout _layout;
+  (Workspace, Conversation, List<Json>)? _cardSource;
+  late TranscriptCards _cards;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final chat = widget.chat;
+    final source = (store.transcript, store.visibleLeaf, chat.room);
+    if (source != _source) {
+      _source = source;
+      _layout = _TranscriptLayout(source.$1, source.$2, source.$3);
+    }
+    final layout = _layout;
+    final rows = layout.rows;
+    final streaming = store.streaming[chat.thread] ?? '';
+    final waitingForReply =
+        widget.busy && pendingRequest(rows.lastOrNull) == null;
+    final live =
+        !store.viewingSearch && (waitingForReply || streaming.isNotEmpty);
+    final tail = live ? 1 : 0;
+    final hasOlder = store.transcriptHasOlder;
+    if (rows.isEmpty && !live && !hasOlder) return widget.empty;
+    final cardSource = (store, chat, store.messages);
+    if (cardSource != _cardSource) {
+      _cardSource = cardSource;
+      _cards = TranscriptCards(store, chat);
+    }
+    final cards = _cards;
+    final gap = rowGap(context);
+    return NotificationListener<UserScrollNotification>(
+      onNotification: (notification) {
+        if (widget.historyFailed &&
+            notification.direction == ScrollDirection.reverse &&
+            notification.metrics.extentAfter <= _historyLookAhead) {
+          widget.onRetryHistory();
+        }
+        return false;
+      },
+      child: ListView.builder(
+        controller: widget.controller,
+        reverse: true,
+        cacheExtent: _historyLookAhead,
+        physics: hasOlder ? const AlwaysScrollableScrollPhysics() : null,
+        padding: EdgeInsets.fromLTRB(12, widget.topInset + 10, 12, 10),
+        itemCount: rows.length + tail + (hasOlder ? 1 : 0),
+        // Preserve state in cards when the reversed list shifts.
+        findChildIndexCallback: (key) {
+          final position = key is ValueKey ? layout.positions[key.value] : null;
+          return position == null ? null : position + tail;
+        },
+        itemBuilder: (context, index) {
+          if (index < tail) {
+            return Padding(
+              padding: EdgeInsets.only(bottom: gap),
+              child: LiveTail(streaming: streaming),
+            );
+          }
+          final position = rows.length - 1 - (index - tail);
+          if (position < 0) {
+            widget.onPrefetch();
+            return widget.historyFailed
+                ? Center(
+                    child: Text(
+                      tr('이전 메시지를 불러올 수 없어요.', "Can't load earlier messages."),
+                    ),
+                  )
+                : const SizedBox(height: 1);
+          }
+          return _row(context, layout, cards, position, gap);
+        },
+      ),
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    _TranscriptLayout layout,
+    TranscriptCards cards,
+    int position,
+    double gap,
+  ) {
+    final rows = layout.rows;
+    final message = rows[position];
+    final previous = position > 0 ? layout.last(rows[position - 1]) : null;
+    final next = rows.elementAtOrNull(position + 1);
+    final run = layout.runs[message['id']];
+    final showTime = showsTime(previous, message);
+    final joinsPrevious =
+        previous != null && !showTime && _sameSender(previous, message);
+    final joinsNext =
+        next != null &&
+        !showsTime(layout.last(message), next) &&
+        _sameSender(message, next);
+    final reply = widget.onReply;
+    final focus = widget.focusMessage;
+    final focused =
+        focus != null &&
+        (message['id'] == focus ||
+            (run?.any((m) => m['id'] == focus) ?? false));
+    final card = run == null
+        ? cards.build(message)
+        : cards.fold(run, open: focused && run.length > 1);
+    final row =
+        card ??
+        MessageRow(
+          store: widget.store,
+          chat: widget.chat,
+          message: message,
+          index: layout.index,
+          showTime: showTime,
+          showName: widget.chat.room && !joinsPrevious,
+          joinsPrevious: joinsPrevious,
+          joinsNext: joinsNext,
+          onReply: widget.onReply,
+          onEdit: widget.onEdit,
+        );
+    final child = card == null && reply != null && message['id'] != null
+        ? SwipeToReply(onReply: () => reply(message), child: row)
+        : row;
+    return Padding(
+      key: focused ? widget.focusKey : ValueKey(message['id']),
+      padding: EdgeInsets.only(bottom: joinsNext ? 2 : gap),
+      child: Spotlight(
+        lit: focused && widget.highlighted != null,
+        child: child,
+      ),
+    );
+  }
+}
+
+bool _sameSender(Json a, Json b) {
+  if ((a['kind'] ?? 'text') != 'text' ||
+      (b['kind'] ?? 'text') != 'text' ||
+      object(a['signIn']) != null ||
+      object(b['signIn']) != null ||
+      a['role'] != b['role']) {
+    return false;
+  }
+  final first = object(a['from']);
+  final second = object(b['from']);
+  final firstId = field(first, 'botId');
+  final secondId = field(second, 'botId');
+  return firstId != null || secondId != null
+      ? firstId == secondId
+      : field(first, 'name') == field(second, 'name');
+}

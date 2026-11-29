@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files from chat that the person opens in another app or installs. -->
+<paths>
+    <cache-path name="opened" path="opened/" />
+</paths>

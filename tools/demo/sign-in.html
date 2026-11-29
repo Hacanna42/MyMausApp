@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Neibor, the made-up co-working site Scout signs in to in the README demo (tools/demo/sign-in-page.mjs serves it). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in · Neibor</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 20px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #18231c; background: #f4f7f5;
+         height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
+  .hero { background: linear-gradient(160deg, #11b85c, #078a43); color: #fff; padding: 56px 64px;
+          display: flex; flex-direction: column; justify-content: space-between; }
+  .logo { font-size: 34px; font-weight: 700; letter-spacing: -0.5px; display: flex; align-items: center; gap: 12px; }
+  .logo svg { width: 38px; height: 38px; }
+  .hero h2 { font-size: 46px; line-height: 1.12; font-weight: 700; letter-spacing: -1px; }
+  .pass { margin-top: 26px; background: rgba(255, 255, 255, .16); border-radius: 18px; padding: 20px 24px; font-size: 22px; }
+  .pass b { display: block; font-size: 28px; }
+  .form { display: flex; flex-direction: column; justify-content: center; padding: 0 96px; gap: 18px; }
+  h1 { font-size: 44px; letter-spacing: -1px; }
+  p { color: #5b6860; margin-bottom: 8px; }
+  label { font-size: 17px; font-weight: 600; color: #3b4840; }
+  input { width: 100%; margin-top: 6px; height: 56px; border: 1.5px solid #cfd6d0; border-radius: 14px; padding: 0 18px;
+          font: inherit; background: #fff; }
+  button { height: 58px; border-radius: 29px; font: 600 21px/1 inherit; font-family: inherit; border: 0; }
+  .primary { background: #0a9e4e; color: #fff; margin-top: 6px; }
+  .google { background: #fff; border: 1.5px solid #cfd6d0; color: #18231c; }
+  /* The phone's browser view sizes the page to the phone, so it stacks there. */
+  @media (orientation: portrait) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; font-size: 30px; }
+    .hero { padding: 56px 72px 64px; gap: 120px; }
+    .logo { font-size: 48px; } .logo svg { width: 52px; height: 52px; }
+    .hero h2 { font-size: 72px; } .pass { font-size: 30px; padding: 28px 32px; } .pass b { font-size: 40px; }
+    .form { justify-content: flex-start; padding: 88px 72px; gap: 28px; }
+    h1 { font-size: 68px; } label { font-size: 26px; }
+    input { height: 88px; border-radius: 20px; padding: 0 28px; }
+    button { height: 92px; border-radius: 46px; font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+  <section class="hero">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/>
+      </svg>
+      neibor
+    </div>
+    <div>
+      <h2>Quiet desks in<br>Shoreditch.</h2>
+      <div class="pass"><b>Day pass · £35</b>Neibor Shoreditch · Thursday, Dec 3</div>
+    </div>
+  </section>
+  <section class="form">
+    <h1>Sign in</h1>
+    <p>Sign in to finish booking your day pass.</p>
+    <label>Email<input placeholder="sam@ludinf.app"></label>
+    <label>Password<input type="password" placeholder="••••••••"></label>
+    <button class="primary">Sign in</button>
+    <button class="google">Continue with Google</button>
+  </section>
+</body>
+</html>

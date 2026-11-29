@@ -1,0 +1,76 @@
+{
+  "upstream": "https://github.com/milind-soni/OpenMausBot/blob/e1cc6a290d024203be40f41928f5cf1ee3ba83b6/companion/src/e2e/vectors/v1.json",
+  "hostIdB64u": "lz81isB3BuNV6rHgYgG3Wg",
+  "credentials": [
+    {
+      "name": "device",
+      "token": "omb_NPM8Fqy02R4HfGX2y2PX3ZpVfghJaOXctM4TBEoaDt4",
+      "admB64u": "KAQBzgNgwzpc7skfALnkuGui6ZcnBhAId8V6wenc-xQ"
+    },
+    {
+      "name": "pairing",
+      "token": "omb_pair_vHNTkmhPwDhAYCQrFnN4s1mwUTbg3dKIZUVReXa2pGc",
+      "admB64u": "YwPxp8530fjEWnhjUopE8st05qgQxeJ8jGElOP-f6iU"
+    }
+  ],
+  "kPc": "4fbb4c28ebf9f306ac7aa1b6dec914f7893370423d7dadace7ef852e5e21312e",
+  "kCp": "71354c07f0da95988b2963068975172e28788d0257048d1dcfe759513fa89d81",
+  "records": [
+    {
+      "direction": "pc",
+      "n": 0,
+      "nonce": "000000000000000000000000",
+      "frame": "0001000100000001001c0000",
+      "record": "d84d22586e5fb6242d1c7cb23550c593df0b3133f95cd560b3f1aa85"
+    },
+    {
+      "direction": "pc",
+      "n": 1,
+      "nonce": "000000000000000000000001",
+      "frame": "00000000000000010000002d474554202f6170692f6865616c746820485454502f312e310d0a486f73743a20636f6d70616e696f6e0d0a0d0a",
+      "record": "ba9f765461f39835ff38ac3cdb20d3fa7854fb57f3a8450d7d519348b83138dde7a83f360e716cd025108cdad5c0f895a9b9558671e76caee5e189496c152f07097924e620a542d7d2"
+    },
+    {
+      "direction": "pc",
+      "n": 2,
+      "nonce": "000000000000000000000002",
+      "frame": "000100040000000100000000",
+      "record": "25e17e7a5f3b433054d6714dce885b34c6c6bd3e14e298cb4d2b3367"
+    },
+    {
+      "direction": "pc",
+      "n": 3,
+      "nonce": "000000000000000000000003",
+      "frame": "000200010000000000000001",
+      "record": "781ef7b62b431e8a0023276e87547ad5dd1938c8835d525d9e68c000"
+    },
+    {
+      "direction": "cp",
+      "n": 0,
+      "nonce": "000000000000000000000000",
+      "frame": "0001000200000001001c0000",
+      "record": "16ce831a8b5c9527adf8086213e8fd2288af08fc3901aa221e7085a6"
+    },
+    {
+      "direction": "cp",
+      "n": 1,
+      "nonce": "000000000000000000000001",
+      "frame": "000000000000000100000052485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031310d0a0d0a7b226f6b223a747275657d",
+      "record": "eac7a159cbbd039390185289b394f2de3a9f7821e465aeb44ff3374a02f540c08e35e1cdf90193bffc63c83178960c8b7ae13cc6ab5d2f0621e17d2f0dfc824d7461c5cbf03ee36153cb5d33e3d89dca4e257c766fc2dfc74e61b1affeb617a616404ad47d857624aab18c968aa7"
+    },
+    {
+      "direction": "cp",
+      "n": 2,
+      "nonce": "000000000000000000000002",
+      "frame": "000100040000000100000000",
+      "record": "67ab44945643cd5eb8a6e654e1c2f8d51ba6c13ef1a6342716f754f3"
+    },
+    {
+      "direction": "cp",
+      "n": 3,
+      "nonce": "000000000000000000000003",
+      "frame": "000200020000000000000001",
+      "record": "742ab8e9a0fdb835abdaba16f9b0aad8f6ddfbdea8a62f265791f2cb"
+    }
+  ]
+}

@@ -1,0 +1,298 @@
+{
+  "note": "The co-working site (Neibor), people, prices and repos in these chats are made up for the demo; its pages live under ludinf.app.",
+  "computerName": "MacBook Pro",
+  "bots": [
+    {
+      "key": "atlas",
+      "name": "Atlas",
+      "title": "Trips & bookings",
+      "color": "cyan",
+      "mascotBody": "drop",
+      "thread": "Lisbon trip",
+      "turns": [
+        {
+          "say": "Plan 4 days in Lisbon, Dec 12–16. Mid-range, lots of walking.",
+          "tools": [
+            {
+              "name": "WebSearch",
+              "input": {
+                "query": "Lisbon December weather walking neighbourhoods"
+              },
+              "output": "12 results"
+            },
+            {
+              "name": "WebFetch",
+              "input": {
+                "url": "https://www.visitlisboa.com/en/things-to-do"
+              },
+              "output": "Fetched 18 KB"
+            }
+          ],
+          "reply": "## Lisbon · Dec 12–16\n\nMild and mostly dry, around 15 °C. Pack a light rain jacket.\n\n**Day 1 · Alfama**\nCastelo de São Jorge at opening, lunch at Taberna da Rua das Flores, sunset at Miradouro da Senhora do Monte.\n\n**Day 2 · Belém**\nJerónimos Monastery, pastéis at the original bakery, then the riverside walk to MAAT.\n\n**Day 3 · Chiado & Bairro Alto**\nLivraria Bertrand, Time Out Market for lunch, fado in the evening.\n\n**Day 4 · LX Factory**\nSlow morning, Sunday market, airport by 4 PM.\n\nAbout 14 km of walking a day. Want me to look at flights next?"
+        },
+        {
+          "say": "Looks great. Find flights from London for those dates.",
+          "live": true,
+          "tools": [
+            {
+              "name": "WebSearch",
+              "input": {
+                "query": "London to Lisbon flights Dec 12 return Dec 16"
+              },
+              "output": "9 results"
+            },
+            {
+              "name": "WebFetch",
+              "input": {
+                "url": "https://www.google.com/travel/flights?q=LON-LIS"
+              },
+              "output": "Fetched 42 KB"
+            },
+            {
+              "name": "ask_user",
+              "server": "ogb",
+              "input": {
+                "question": "Three good options from London on Dec 12. Which one should I hold?",
+                "choices": [
+                  "easyJet · Gatwick 7:05 AM · £98",
+                  "TAP · Heathrow 11:40 AM · £142",
+                  "BA · Heathrow 4:25 PM · £176"
+                ]
+              }
+            }
+          ],
+          "reply": "Holding it until 6 PM tonight. I'll add the flight to your calendar as soon as you confirm the payment."
+        }
+      ]
+    },
+    {
+      "key": "scout",
+      "name": "Scout",
+      "title": "Research & browsing",
+      "color": "blue",
+      "mascotBody": "cursor",
+      "thread": "Co-working in Shoreditch",
+      "turns": [
+        {
+          "say": "Find a quiet Neibor space near Shoreditch with a day pass.",
+          "tools": [
+            {
+              "name": "WebSearch",
+              "input": {
+                "query": "Neibor quiet coworking Shoreditch day pass"
+              },
+              "output": "15 results"
+            },
+            {
+              "name": "WebFetch",
+              "input": {
+                "url": "https://neibor.ludinf.app/shoreditch/day-pass"
+              },
+              "output": "Fetched 31 KB"
+            },
+            {
+              "name": "WebFetch",
+              "input": {
+                "url": "https://neibor.ludinf.app/hoxton/day-pass"
+              },
+              "output": "Fetched 24 KB"
+            }
+          ],
+          "reply": "Three Neibor spaces stay quiet on weekdays:\n\n| Space | Day pass | Why |\n| --- | --- | --- |\n| **Neibor Shoreditch** | £35 | Library floor, phone booths |\n| **Neibor Hoxton** | £30 | Silent zone upstairs |\n| **Neibor Old Street** | £25 | Small, rarely full |\n\nNeibor Shoreditch is a 6-minute walk from Shoreditch High Street."
+        },
+        {
+          "say": "Book a day pass at Neibor Shoreditch for Thursday.",
+          "live": true,
+          "tools": [
+            {
+              "name": "request_sign_in",
+              "server": "agents",
+              "input": {
+                "instruction": "Sign in to Neibor on the open page so I can book Thursday's day pass.",
+                "kind": "sign_in",
+                "target": "browser",
+                "site": "neibor.ludinf.app"
+              }
+            }
+          ],
+          "reply": "Neibor wants you signed in first. The booking page is open in my browser, so sign in there and I'll grab a window desk for Thursday."
+        }
+      ]
+    },
+    {
+      "key": "ledger",
+      "name": "Ledger",
+      "title": "Money & subscriptions",
+      "color": "green",
+      "mascotBody": "squircle",
+      "thread": "Budget",
+      "turns": [
+        {
+          "say": "How much did I spend on subscriptions in November?",
+          "tools": [
+            {
+              "name": "Bash",
+              "input": {
+                "command": "python3 scripts/subscriptions.py --month 2026-11"
+              },
+              "output": "7 subscriptions, 209.97 USD"
+            }
+          ],
+          "reply": "**$209.97** across 7 subscriptions, $5 more than October.\n\n| Service | November |\n| --- | ---: |\n| Claude Max | $100.00 |\n| Adobe Creative Cloud | $59.99 |\n| Figma Professional | $15.00 |\n| Spotify Premium | $11.99 |\n| Notion Plus | $10.00 |\n| GitHub Copilot | $10.00 |\n| iCloud+ 200 GB | $2.99 |\n\nFigma went up by $5 when the team plan ended. Adobe renews on Dec 3 if you want to cancel it."
+        },
+        {
+          "say": "Pull last month's Stripe payouts into the budget sheet.",
+          "live": true,
+          "tools": [
+            {
+              "name": "request_credential",
+              "server": "agents",
+              "input": {
+                "label": "Stripe restricted key",
+                "reason": "Read-only access to payouts. Create one in Stripe under Developers → API keys.",
+                "placeholder": "rk_live_…",
+                "delivery": "file"
+              }
+            }
+          ],
+          "reply": "I need a read-only Stripe key for that. Add it on the secure card: it goes straight to your Mac and never into this chat."
+        }
+      ]
+    },
+    {
+      "key": "quill",
+      "name": "Quill",
+      "title": "Writing & newsletters",
+      "color": "pink",
+      "mascotBody": "blob",
+      "thread": "Team offsite",
+      "turns": [
+        {
+          "say": "Draft a short note to the team about Friday's offsite.",
+          "stream": [
+            {
+              "think": "Short and warm. Lead with the when and where, then what to bring. Under 100 words."
+            },
+            {
+              "say": "**Subject: Friday offsite 🌿**\n\nHi all,\n\nWe're heading out of the office this Friday, Dec 4. We'll meet at **Hackney Wick station at 9:30 AM** and walk over to the studio together.\n\n- Morning: Q1 roadmap, no laptops\n- Lunch is on us\n- Afternoon: workshop, then drinks by the canal\n\nBring a jacket and your best ideas. Reply by Wednesday if you have any dietary needs.\n\nSee you there!"
+            }
+          ]
+        }
+      ],
+      "extra": [
+        {
+          "say": "Make it shorter and add the studio address.",
+          "reply": "**Subject: Friday offsite 🌿**\n\nHi all,\n\nThis Friday, Dec 4, we're out of the office. Meet at **Hackney Wick station at 9:30 AM** and we'll walk over to **Neibor Hackney Wick, White Post Lane**.\n\nRoadmap in the morning, lunch on us, then a workshop and drinks by the canal. Reply by Wednesday with any dietary needs.\n\nSee you there!"
+        },
+        {
+          "say": "Perfect. Post it in #team on Slack.",
+          "reply": "Posted in **#team** ✅\n\nI'll nudge anyone who hasn't replied by Wednesday."
+        }
+      ]
+    },
+    {
+      "key": "forge",
+      "name": "Forge",
+      "title": "Code & deploys",
+      "color": "orange",
+      "mascotBody": "hexagon",
+      "thread": "Billing API",
+      "turns": [
+        {
+          "say": "What changed in the API since Friday?",
+          "tools": [
+            {
+              "name": "Bash",
+              "input": {
+                "command": "git fetch && git log origin/main --since='last friday' --merges --oneline"
+              },
+              "output": "a1f3c2e Merge #418 deps: fastify 5.4, zod 4.1\n9be0d14 Merge #415 stream CSV exports\n77c2a90 Merge #412 rate limit by token"
+            },
+            {
+              "name": "Read",
+              "input": {
+                "file_path": "CHANGELOG.md"
+              },
+              "output": "## 2.8.0 …"
+            }
+          ],
+          "reply": "Three merges since Friday:\n\n- **#412** Rate limits now key on the API token instead of the IP\n- **#415** `/v2/exports` streams CSV instead of holding it in memory\n- **#418** Dependency bumps: fastify 5.4, zod 4.1\n\nNothing breaking for the mobile client, and #415 cuts export memory use by about 80%."
+        },
+        {
+          "say": "CI on main is red again. Can you fix it and push?",
+          "live": true,
+          "tools": [
+            {
+              "name": "Bash",
+              "input": {
+                "command": "gh run list --branch main --limit 1"
+              },
+              "output": "X  fix: invoice rounding  CI  main  push  18234  4m"
+            },
+            {
+              "name": "Bash",
+              "input": {
+                "command": "gh run view 18234 --log-failed"
+              },
+              "output": "FAIL test/billing/invoice.test.ts > due date lands on the 1st\nExpected: 2026-12-01\nReceived: 2026-11-30"
+            },
+            {
+              "name": "Read",
+              "input": {
+                "file_path": "test/billing/invoice.test.ts"
+              },
+              "output": "…"
+            },
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "test/billing/invoice.test.ts",
+                "old_string": "new Date(2026, 10, 1)",
+                "new_string": "new Date(Date.UTC(2026, 10, 1))"
+              },
+              "output": "The file has been updated."
+            },
+            {
+              "name": "Bash",
+              "input": {
+                "command": "npm test"
+              },
+              "output": "Test Files  38 passed (38)\nTests  214 passed (214)"
+            },
+            {
+              "name": "Bash",
+              "input": {
+                "command": "git commit -am \"test: build the invoice date in UTC\""
+              },
+              "output": "[main a41c9e2] test: build the invoice date in UTC"
+            },
+            {
+              "name": "approve",
+              "server": "ogb",
+              "input": {
+                "tool_name": "Bash",
+                "input": {
+                  "command": "git push origin main",
+                  "description": "Push the CI fix to main"
+                }
+              }
+            }
+          ],
+          "reply": "Pushed `a41c9e2` to `main` and CI is green again ✅\n\nThe invoice test built its due date in the runner's local time, so it broke on the new runners in UTC-8. It now builds the date in UTC. All 214 tests pass."
+        }
+      ]
+    },
+    {
+      "key": "chief",
+      "chief": true,
+      "thread": "Daily check-in",
+      "turns": [
+        {
+          "say": "Hey! What's left on my plate today?",
+          "live": true,
+          "reply": "Here's the rest of your day:\n\n- **4:30 PM** Design review with Mina\n- **Forge** fixed the red CI and needs your OK to push\n- **Atlas** found flights for Lisbon and needs your pick\n- **Ledger** is waiting for a Stripe key\n- **Scout** needs you to sign in to Neibor\n\nYour inbox is quiet. I'll ping you if that changes."
+        }
+      ]
+    }
+  ]
+}
