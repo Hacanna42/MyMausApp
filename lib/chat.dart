@@ -12,6 +12,7 @@ import 'chat/media.dart';
 import 'chat/room_sheet.dart';
 import 'chat/threads_sheet.dart';
 import 'chat/transcript.dart';
+import 'chat/transcript_scroll.dart';
 import 'chat/transcript_view.dart';
 import 'features/bot_profile.dart' show BotProfileTab;
 import 'home/home_kit.dart' show BotAvatar;
@@ -61,7 +62,7 @@ typedef _HistoryPage = (Conversation, bool, String);
 
 class _ChatPageState extends State<ChatPage> with RouteAware {
   late Conversation chat = widget.chat;
-  final scroll = ScrollController();
+  final scroll = TranscriptScroll();
   bool loading = true;
   _HistoryPage? _paging;
   _HistoryPage? _failedPage;
@@ -85,7 +86,7 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
   void initState() {
     super.initState();
     scroll.addListener(() {
-      final far = scroll.hasClients && scroll.offset > 500;
+      final far = scroll.fromLatest > 500;
       if (far != farFromLatest) setState(() => farFromLatest = far);
     });
     // Opening a chat notifies the home page through the shared workspace.
@@ -250,7 +251,7 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
       if (position.pixels >= position.maxScrollExtent) return;
       scroll.jumpTo(
         (position.pixels + position.viewportDimension * .8).clamp(
-          0,
+          position.minScrollExtent,
           position.maxScrollExtent,
         ),
       );
@@ -280,7 +281,7 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
   void _switch(String thread) {
     if (thread == chat.thread) return;
     _fade?.cancel();
-    if (scroll.hasClients) scroll.jumpTo(0);
+    scroll.jumpToLatest();
     store.leave(chat);
     setState(() {
       chat = store.threadOf(chat, thread);
@@ -664,7 +665,7 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
       _failedPage = null;
     });
     store.endSearch();
-    if (scroll.hasClients) scroll.jumpTo(0);
+    scroll.jumpToLatest();
   }
 
   Future<void> _edit(Json message) async {
@@ -970,11 +971,8 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
                               child: FloatingActionButton.small(
                                 heroTag: null,
                                 tooltip: tr('최신 메시지로', 'Jump to latest'),
-                                onPressed: () => scroll.animateTo(
-                                  0,
-                                  duration: const Duration(milliseconds: 300),
-                                  curve: Curves.easeOut,
-                                ),
+                                onPressed: () =>
+                                    unawaited(scroll.animateToLatest()),
                                 child: const Icon(Icons.keyboard_arrow_down),
                               ),
                             ),

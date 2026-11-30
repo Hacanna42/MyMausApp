@@ -12,6 +12,7 @@ import 'cards.dart';
 import 'message_row.dart';
 import 'swipe_reply.dart';
 import 'transcript.dart';
+import 'transcript_scroll.dart';
 
 /// The readable rows and their positions within a message snapshot.
 class _TranscriptLayout {
@@ -75,7 +76,7 @@ class TranscriptView extends StatefulWidget {
 
   final Workspace store;
   final Conversation chat;
-  final ScrollController controller;
+  final TranscriptScroll controller;
   final double topInset;
 
   /// Room under the newest row for what floats over the bottom of the list.
@@ -102,11 +103,17 @@ class TranscriptView extends StatefulWidget {
 
 class _TranscriptViewState extends State<TranscriptView> {
   static const _historyLookAhead = 480.0;
+  static const _anchorKey = ValueKey('transcript-anchor');
+  static const _tailKey = ValueKey('transcript-live-tail');
 
   (List<Json>, String?, bool)? _source;
   late _TranscriptLayout _layout;
   (Workspace, Conversation, List<Json>)? _cardSource;
   late TranscriptCards _cards;
+
+  /// The newest row when the chat opened: the list grows downwards from it.
+  Object? _anchor;
+  (bool, String, String, bool)? _anchorScope;
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +150,24 @@ class _TranscriptViewState extends State<TranscriptView> {
     }
     final cards = _cards;
     final gap = rowGap(context);
+    // Rows that arrive after the anchored one, and the live tail, grow the
+    // list downwards from it, so a list scrolled back holds still.
+    final scope = (chat.room, chat.id, chat.thread, store.viewingSearch);
+    if (scope != _anchorScope || !layout.positions.containsKey(_anchor)) {
+      _anchorScope = scope;
+      _anchor = rows.lastOrNull?['id'];
+    }
+    final anchor = switch (layout.positions[_anchor]) {
+      final distance? => rows.length - 1 - distance,
+      null => -1,
+    };
+    final newer = rows.length - 1 - anchor;
+    widget.controller.rowsBelowAnchor = newer > 0;
+    int? rowOf(Key key) {
+      final distance = key is ValueKey ? layout.positions[key.value] : null;
+      return distance == null ? null : rows.length - 1 - distance;
+    }
+
     final list = NotificationListener<UserScrollNotification>(
       onNotification: (notification) {
         if (widget.historyFailed &&
@@ -152,43 +177,70 @@ class _TranscriptViewState extends State<TranscriptView> {
         }
         return false;
       },
-      child: ListView.builder(
+      child: CustomScrollView(
         controller: widget.controller,
         reverse: true,
+        center: _anchorKey,
         cacheExtent: _historyLookAhead,
         physics: hasOlder ? const AlwaysScrollableScrollPhysics() : null,
-        padding: EdgeInsets.fromLTRB(
-          12,
-          widget.topInset + 10,
-          12,
-          10 + widget.bottomInset,
-        ),
-        itemCount: rows.length + tail + (hasOlder ? 1 : 0),
-        // Preserve state in cards when the reversed list shifts.
-        findChildIndexCallback: (key) {
-          final position = key is ValueKey ? layout.positions[key.value] : null;
-          return position == null ? null : position + tail;
-        },
-        itemBuilder: (context, index) {
-          if (index < tail) {
-            return Padding(
-              padding: EdgeInsets.only(bottom: gap),
-              child: LiveTail(streaming: streaming),
-            );
-          }
-          final position = rows.length - 1 - (index - tail);
-          if (position < 0) {
-            widget.onPrefetch();
-            return widget.historyFailed
-                ? Center(
-                    child: Text(
-                      tr('이전 메시지를 불러올 수 없어요.', "Can't load earlier messages."),
-                    ),
-                  )
-                : const SizedBox(height: 1);
-          }
-          return _row(context, layout, cards, position, gap);
-        },
+        slivers: [
+          SliverToBoxAdapter(child: SizedBox(height: 10 + widget.bottomInset)),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (index == newer) {
+                    return Padding(
+                      key: _tailKey,
+                      padding: EdgeInsets.only(bottom: gap),
+                      child: LiveTail(streaming: streaming),
+                    );
+                  }
+                  return _row(context, layout, cards, anchor + 1 + index, gap);
+                },
+                childCount: newer + tail,
+                // Preserve state in cards when rows arrive or leave.
+                findChildIndexCallback: (key) {
+                  if (key == _tailKey) return live ? newer : null;
+                  final row = rowOf(key);
+                  return row != null && row > anchor ? row - anchor - 1 : null;
+                },
+              ),
+            ),
+          ),
+          SliverPadding(
+            key: _anchorKey,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final position = anchor - index;
+                  if (position < 0) {
+                    widget.onPrefetch();
+                    return widget.historyFailed
+                        ? Center(
+                            child: Text(
+                              tr(
+                                '이전 메시지를 불러올 수 없어요.',
+                                "Can't load earlier messages.",
+                              ),
+                            ),
+                          )
+                        : const SizedBox(height: 1);
+                  }
+                  return _row(context, layout, cards, position, gap);
+                },
+                childCount: anchor + 1 + (hasOlder ? 1 : 0),
+                findChildIndexCallback: (key) {
+                  final row = rowOf(key);
+                  return row != null && row <= anchor ? anchor - row : null;
+                },
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(child: SizedBox(height: widget.topInset + 10)),
+        ],
       ),
     );
     return LayoutBuilder(

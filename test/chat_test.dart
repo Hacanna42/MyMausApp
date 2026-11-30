@@ -19,6 +19,7 @@ import 'package:mymausbot/chat/model_sheet.dart';
 import 'package:mymausbot/chat/quick_replies.dart';
 import 'package:mymausbot/chat/room_sheet.dart';
 import 'package:mymausbot/chat/transcript.dart';
+import 'package:mymausbot/chat/transcript_scroll.dart';
 import 'package:mymausbot/chat/transcript_view.dart' show TranscriptSkeleton;
 import 'package:mymausbot/chat/transfer.dart';
 import 'package:mymausbot/home/roster.dart' show HomeFeed;
@@ -1423,7 +1424,7 @@ https://example.org/article#heading
     );
     await tester.pumpAndSettle();
     final controller = tester
-        .widget<ListView>(find.byType(ListView))
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
         .controller!;
     expect(store.requests, 0);
 
@@ -1442,12 +1443,67 @@ https://example.org/article#heading
     expect(controller.position.maxScrollExtent, greaterThan(heldExtent));
   });
 
+  testWidgets('a chat scrolled back holds still while its bot works', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
+    final store = _QuietWorkspace([
+      for (var i = 0; i < 60; i++) user('message $i', null, i),
+    ]);
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChatPage(store: store, chat: chat),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Back a little: the newest lines wait just under the screen.
+    await tester.drag(find.text('message 58'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    final read = find.text('message 52');
+    final top = tester.getTopLeft(read).dy;
+
+    // The bot starts and stops, writes as it goes, and its lines arrive.
+    for (var i = 0; i < 6; i++) {
+      store.working = !store.working;
+      store.streaming['qa-thread'] = 'step $i ' * (i + 1) * 8;
+      if (i.isOdd) {
+        store.messages = [...store.messages, bot('reply $i', null, 100 + i)];
+      }
+      store.changed();
+      await tester.pump();
+      expect(tester.getTopLeft(read).dy, top);
+    }
+
+    // Resting on the newest line, the chat follows what arrives.
+    final scroll =
+        tester
+                .widget<CustomScrollView>(find.byType(CustomScrollView))
+                .controller!
+            as TranscriptScroll;
+    scroll.jumpToLatest();
+    await tester.pumpAndSettle();
+    store
+      ..working = false
+      ..messages = [...store.messages, bot('the last word', null, 200)];
+    store.streaming.clear();
+    store.changed();
+    await tester.pumpAndSettle();
+    expect(scroll.fromLatest, 0);
+    expect(
+      tester.getBottomLeft(find.text('the last word')).dy,
+      lessThan(tester.getTopLeft(find.byType(TextField)).dy),
+    );
+  });
+
   testWidgets('a chat still waiting on the person opens at the card', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
-    Future<ScrollController> open({
+    Future<TranscriptScroll> open({
       required bool waiting,
       bool onOlderPage = false,
     }) async {
@@ -1488,18 +1544,21 @@ https://example.org/article#heading
         ),
       );
       await tester.pumpAndSettle();
-      return tester.widget<ListView>(find.byType(ListView)).controller!;
+      return tester
+              .widget<CustomScrollView>(find.byType(CustomScrollView))
+              .controller!
+          as TranscriptScroll;
     }
 
     // Lines the person wrote after the card mean it was dealt with.
-    expect((await open(waiting: false)).offset, 0);
+    expect((await open(waiting: false)).fromLatest, 0);
     expect(find.text('어느 쪽으로 할까요?'), findsNothing);
     // Unless the computer says the chat still waits on them.
-    expect((await open(waiting: true)).offset, greaterThan(0));
+    expect((await open(waiting: true)).fromLatest, greaterThan(0));
     expect(find.text('어느 쪽으로 할까요?'), findsOneWidget);
     // A card above the first page loads the older lines to reach it.
     expect(
-      (await open(waiting: true, onOlderPage: true)).offset,
+      (await open(waiting: true, onOlderPage: true)).fromLatest,
       greaterThan(0),
     );
     expect(find.text('어느 쪽으로 할까요?'), findsOneWidget);
@@ -1613,7 +1672,7 @@ https://example.org/article#heading
         (widget) => widget is MessageRow && widget.message['id'] == 'answer',
       );
       return (
-        list: tester.getRect(find.byType(ListView)),
+        list: tester.getRect(find.byType(CustomScrollView)),
         card: tester.getRect(find.byType(OptionsCard)),
         bubble: tester.getRect(
           find.descendant(of: answer, matching: find.byType(SpotlightHalo)),
@@ -1794,7 +1853,7 @@ https://example.org/article#heading
       // Scrolled back, the jump button sits above the chip and lands the
       // newest message above it too.
       for (var i = 0; i < 3; i++) {
-        await tester.drag(find.byType(ListView), const Offset(0, 500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 500));
         await tester.pumpAndSettle();
       }
       expect(jump, findsOneWidget);
