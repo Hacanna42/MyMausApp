@@ -9,18 +9,31 @@ import '../protocol.dart';
 import '../ui_common.dart';
 import '../workspace.dart';
 import 'cards.dart';
+import 'cards_kit.dart' show FoldedCards;
 import 'message_row.dart';
+import 'narration.dart';
 import 'swipe_reply.dart';
 import 'transcript.dart';
 import 'transcript_scroll.dart';
 
 /// The readable rows and their positions within a message snapshot.
 class _TranscriptLayout {
-  _TranscriptLayout(List<Json> messages, String? leaf, bool room)
+  _TranscriptLayout(List<Json> messages, String? leaf, bool room, bool busy)
     : index = TranscriptIndex(messages) {
+    final branch = index.branch(leaf);
+    narration = Narration(branch, busy: busy);
     List<Json>? run;
-    for (final message in index.branch(leaf)) {
-      if (!TranscriptCards.showsMessage(message, room: room)) continue;
+    for (final message in branch) {
+      if (!TranscriptCards.showsMessage(message, room: room) ||
+          narration.leavesOut(message)) {
+        continue;
+      }
+      // A finished turn's in-between messages sit behind its first one.
+      if (narration.folds.containsKey(message['id'])) {
+        run = null;
+        rows.add(message);
+        continue;
+      }
       // Changes that applied on their own in a row share their first row.
       if (message['id'] != null && TranscriptCards.folds(message)) {
         if (run != null) {
@@ -39,6 +52,7 @@ class _TranscriptLayout {
   }
 
   final TranscriptIndex index;
+  late final Narration narration;
   final rows = <Json>[];
   final positions = <Object?, int>{};
 
@@ -46,7 +60,8 @@ class _TranscriptLayout {
   final runs = <Object?, List<Json>>{};
 
   /// The latest message a row stands for.
-  Json last(Json row) => runs[row['id']]?.last ?? row;
+  Json last(Json row) =>
+      runs[row['id']]?.last ?? narration.folds[row['id']]?.items.last ?? row;
 }
 
 /// Rows already on the phone, shown while a chat's first page loads.
@@ -106,7 +121,7 @@ class _TranscriptViewState extends State<TranscriptView> {
   static const _anchorKey = ValueKey('transcript-anchor');
   static const _tailKey = ValueKey('transcript-live-tail');
 
-  (List<Json>, String?, bool)? _source;
+  (List<Json>, String?, bool, bool)? _source;
   late _TranscriptLayout _layout;
   (Workspace, Conversation, List<Json>)? _cardSource;
   late TranscriptCards _cards;
@@ -121,11 +136,11 @@ class _TranscriptViewState extends State<TranscriptView> {
     final chat = widget.chat;
     final preview = widget.preview;
     final source = preview == null
-        ? (store.transcript, store.visibleLeaf, chat.room)
-        : (preview.rows, preview.leaf, chat.room);
+        ? (store.transcript, store.visibleLeaf, chat.room, widget.busy)
+        : (preview.rows, preview.leaf, chat.room, widget.busy);
     if (source != _source) {
       _source = source;
-      _layout = _TranscriptLayout(source.$1, source.$2, source.$3);
+      _layout = _TranscriptLayout(source.$1, source.$2, source.$3, source.$4);
     }
     final layout = _layout;
     final rows = layout.rows;
@@ -141,6 +156,11 @@ class _TranscriptViewState extends State<TranscriptView> {
     final live =
         !store.viewingSearch && (waitingForReply || streaming.isNotEmpty);
     final tail = live ? 1 : 0;
+    // A working bot's words, the reply included until it lands, are one
+    // line in the working bubble.
+    final status = widget.busy
+        ? statusLine(streaming) ?? layout.narration.latest
+        : null;
     final hasOlder = preview == null && store.transcriptHasOlder;
     if (rows.isEmpty && !live && !hasOlder) return widget.empty;
     final cardSource = (store, chat, store.messages);
@@ -194,7 +214,9 @@ class _TranscriptViewState extends State<TranscriptView> {
                     return Padding(
                       key: _tailKey,
                       padding: EdgeInsets.only(bottom: gap),
-                      child: LiveTail(streaming: streaming),
+                      child: widget.busy
+                          ? LiveTail(streaming: '', status: status)
+                          : LiveTail(streaming: streaming),
                     );
                   }
                   return _row(context, layout, cards, anchor + 1 + index, gap);
@@ -265,11 +287,19 @@ class _TranscriptViewState extends State<TranscriptView> {
     final previous = position > 0 ? layout.last(rows[position - 1]) : null;
     final next = rows.elementAtOrNull(position + 1);
     final run = layout.runs[message['id']];
+    final folds = layout.narration.folds;
+    final turn = folds[message['id']];
     final showTime = showsTime(previous, message);
     final joinsPrevious =
-        previous != null && !showTime && _sameSender(previous, message);
+        turn == null &&
+        previous != null &&
+        !folds.containsKey(rows[position - 1]['id']) &&
+        !showTime &&
+        _sameSender(previous, message);
     final joinsNext =
+        turn == null &&
         next != null &&
+        !folds.containsKey(next['id']) &&
         !showsTime(layout.last(message), next) &&
         _sameSender(message, next);
     final reply = widget.onReply;
@@ -277,8 +307,11 @@ class _TranscriptViewState extends State<TranscriptView> {
     final focused =
         focus != null &&
         (message['id'] == focus ||
-            (run?.any((m) => m['id'] == focus) ?? false));
-    final card = run == null
+            (run?.any((m) => m['id'] == focus) ?? false) ||
+            (turn?.items.any((m) => m['id'] == focus) ?? false));
+    final card = turn != null
+        ? _turn(layout, turn, open: focused)
+        : run == null
         ? cards.build(message)
         : cards.fold(run, open: focused && run.length > 1);
     final row = card == null
@@ -313,6 +346,33 @@ class _TranscriptViewState extends State<TranscriptView> {
         lit: focused && widget.highlighted != null,
         child: child,
       ),
+    );
+  }
+
+  /// A finished turn's in-between messages behind one "Worked for" line.
+  Widget _turn(_TranscriptLayout layout, TurnFold turn, {required bool open}) {
+    final items = turn.items;
+    return FoldedCards(
+      key: ValueKey('turn:${widget.chat.thread}:${items.first['id']}'),
+      icon: Icons.check,
+      label: workedLabel(turn.elapsed),
+      open: open,
+      children: [
+        for (final (index, item) in items.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: MessageRow(
+              store: widget.store,
+              chat: widget.chat,
+              message: item,
+              index: layout.index,
+              showTime: false,
+              showName: false,
+              joinsPrevious: index > 0,
+              joinsNext: index < items.length - 1,
+            ),
+          ),
+      ],
     );
   }
 }

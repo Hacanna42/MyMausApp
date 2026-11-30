@@ -1107,7 +1107,7 @@ https://example.org/article#heading
   });
 
   testWidgets(
-    'live chat shows a quiet waiting line and then the streamed answer',
+    'live chat shows a quiet waiting line and then the newest words',
     (tester) async {
       const chat = Conversation('a', 'thread', 'QA', room: false);
       final store = _QuietWorkspace([
@@ -1133,14 +1133,110 @@ https://example.org/article#heading
       expect(find.textContaining('private'), findsNothing);
       expect(find.text('생각 과정 보기'), findsNothing);
 
+      // Words written while the bot still works are its status line.
       store.streaming[chat.thread] = '실시간 답변';
       store.changed();
-      await tester.pumpAndSettle();
-      expect(find.text('실시간 답변', findRichText: true), findsOneWidget);
+      await tester.pump();
+      expect(find.text('실시간 답변'), findsOneWidget);
       expect(find.text('작업 중이에요…'), findsNothing);
       expect(find.textContaining('private'), findsNothing);
     },
   );
+
+  testWidgets('a bot\'s in-between messages fold behind how long it worked', (
+    tester,
+  ) async {
+    const chat = Conversation('a', 'thread', 'QA', room: false);
+    Json said(String id, int at, String text, {bool terminal = false}) => {
+      'id': id,
+      'role': 'bot',
+      'kind': 'text',
+      'text': text,
+      'turnId': 't1',
+      'at': at,
+      if (terminal) 'turnTerminal': true,
+    };
+    final store = _QuietWorkspace([
+      user('ask', null, 1000, '설정 바꿔 줘'),
+      said('n1', 2000, 'Tap "마이" in the bottom bar.'),
+    ])..working = true;
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChatPage(store: store, chat: chat),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    // While it works, only the newest line shows, in the working bubble.
+    expect(find.text('Tap "마이" in the bottom bar.'), findsOneWidget);
+    expect(find.text('작업 중이에요…'), findsNothing);
+
+    store.messages = [...store.messages, said('n2', 30000, 'Open settings.')];
+    store.changed();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Open settings.'), findsOneWidget);
+    expect(find.textContaining('마이', findRichText: true), findsNothing);
+
+    // The answer settles the turn: the rest folds behind one line.
+    store.messages = [
+      ...store.messages,
+      said('done', 65000, '바꿨어요.', terminal: true),
+    ];
+    store.working = false;
+    store.changed();
+    await tester.pumpAndSettle();
+    expect(find.text('바꿨어요.', findRichText: true), findsOneWidget);
+    expect(find.text('1분 4초 동안 작업했어요'), findsOneWidget);
+    expect(
+      find.textContaining('Open settings', findRichText: true),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('1분 4초 동안 작업했어요'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Tap "마이" in the bottom bar.', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Open settings.', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('a turn that ended without its answer mark keeps its messages', (
+    tester,
+  ) async {
+    const chat = Conversation('a', 'thread', 'QA', room: false);
+    final store = _QuietWorkspace([
+      user('ask', null, 1000, '설정 바꿔 줘'),
+      {
+        'id': 'n1',
+        'role': 'bot',
+        'kind': 'text',
+        'text': '먼저 앱을 열게요.',
+        'turnId': 't1',
+        'at': 2000,
+      },
+      {
+        'id': 'n2',
+        'role': 'bot',
+        'kind': 'text',
+        'text': '다 바꿨어요.',
+        'turnId': 't1',
+        'at': 3000,
+      },
+    ]);
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChatPage(store: store, chat: chat),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('먼저 앱을 열게요.', findRichText: true), findsOneWidget);
+    expect(find.text('다 바꿨어요.', findRichText: true), findsOneWidget);
+    expect(find.textContaining('동안 작업했어요'), findsNothing);
+  });
 
   test(
     'queue steering keeps held replies unless that thread acknowledges delivery',

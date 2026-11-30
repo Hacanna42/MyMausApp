@@ -672,9 +672,12 @@ class CodeBlock extends StatelessWidget {
 
 /// Shows received reply text, or a short waiting state before it arrives.
 class LiveTail extends StatelessWidget {
-  const LiveTail({super.key, required this.streaming});
+  const LiveTail({super.key, required this.streaming, this.status});
 
   final String streaming;
+
+  /// What the bot is doing, in place of the waiting words.
+  final String? status;
 
   @override
   Widget build(BuildContext context) {
@@ -703,7 +706,9 @@ class LiveTail extends StatelessWidget {
                   ),
                   Flexible(
                     child: Text(
-                      tr('작업 중이에요…', 'Working…'),
+                      status ?? tr('작업 중이에요…', 'Working…'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
