@@ -299,46 +299,58 @@ class RunTile extends StatelessWidget {
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       childrenPadding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
       children: [
-        if (status == 'waiting')
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              ask.isEmpty
-                  ? tr(
-                      '이 실행이 내 응답을 기다리고 있어요.',
-                      'This run is waiting for your reply.',
-                    )
-                  : ask,
-              style: TextStyle(color: scheme.tertiary),
-            ),
+        // The tile keeps whether it is open under its key. The texts below
+        // scroll, and a scroll view stores its offset under the nearest key,
+        // so without one of their own they would read the tile's flag back
+        // as an offset and fail to build.
+        KeyedSubtree(
+          key: PageStorageKey('run-${run['id']}-details'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (status == 'waiting')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    ask.isEmpty
+                        ? tr(
+                            '이 실행이 내 응답을 기다리고 있어요.',
+                            'This run is waiting for your reply.',
+                          )
+                        : ask,
+                    style: TextStyle(color: scheme.tertiary),
+                  ),
+                ),
+              if (output.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SelectableText(output, minLines: 1, maxLines: 12),
+                ),
+              if (failure.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SelectableText(
+                    failure,
+                    style: TextStyle(color: scheme.error),
+                  ),
+                ),
+              if (output.isEmpty && failure.isEmpty && status != 'waiting')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    tr('아직 결과가 없어요.', 'No results yet.'),
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              if (chat != null)
+                OutlinedButton.icon(
+                  onPressed: () => openRun(context, store, run),
+                  icon: const Icon(Icons.forum_outlined),
+                  label: Text(tr('대화 열기', 'Open chat')),
+                ),
+            ],
           ),
-        if (output.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: SelectableText(output, minLines: 1, maxLines: 12),
-          ),
-        if (failure.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: SelectableText(
-              failure,
-              style: TextStyle(color: scheme.error),
-            ),
-          ),
-        if (output.isEmpty && failure.isEmpty && status != 'waiting')
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              tr('아직 결과가 없어요.', 'No results yet.'),
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-          ),
-        if (chat != null)
-          OutlinedButton.icon(
-            onPressed: () => openRun(context, store, run),
-            icon: const Icon(Icons.forum_outlined),
-            label: Text(tr('대화 열기', 'Open chat')),
-          ),
+        ),
       ],
     );
   }

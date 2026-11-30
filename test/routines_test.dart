@@ -703,6 +703,85 @@ void main() {
     book.dispose();
   });
 
+  testWidgets('a run opens to its result', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = Workspace();
+    store.bots['b1'] = {'id': 'b1', 'name': '비서'};
+    final book = RoutineBook(
+      store,
+      frames: const Stream.empty(),
+      call: (method, path, {body}) async => path == '/api/routines'
+          ? {
+              'routines': [
+                {'id': 'r1', 'name': '출시 알림', 'botId': 'b1'},
+              ],
+              'runs': [
+                {
+                  'id': 'u1',
+                  'routineId': 'r1',
+                  'routineName': '출시 알림',
+                  'botId': 'b1',
+                  'status': 'completed',
+                  'createdAt': 1,
+                  'output': 'NOTHING NEW',
+                },
+                {
+                  'id': 'u2',
+                  'routineId': 'r1',
+                  'routineName': '출시 알림',
+                  'botId': 'b1',
+                  'status': 'failed',
+                  'createdAt': 2,
+                  'error': '시간이 초과됐어요.',
+                },
+              ],
+              'webhooks': <Json>[],
+            }
+          : <String, dynamic>{},
+    );
+    addTearDown(store.dispose);
+    addTearDown(book.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoutinesPage(store: store, book: book),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('실행 기록'));
+    await tester.pumpAndSettle();
+    // The tile's open flag and the result's scroll offset are stored apart,
+    // so the result builds instead of failing.
+    for (final (run, text) in [('u1', 'NOTHING NEW'), ('u2', '시간이 초과됐어요.')]) {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(PageStorageKey('run-$run')),
+          matching: find.byType(ListTile),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text(text), findsOneWidget);
+    }
+
+    // Closed and opened again, it reads its flag back the same way.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const PageStorageKey('run-u1')),
+        matching: find.byType(ListTile),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const PageStorageKey('run-u1')),
+        matching: find.byType(ListTile),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('NOTHING NEW'), findsOneWidget);
+  });
+
   testWidgets('one bot has its own routines and is preselected for a new one', (
     tester,
   ) async {
