@@ -171,6 +171,16 @@ https://example.com/raw
       expect(ReadAloud.chunks('짧아요', 100), ['짧아요']);
       expect(ReadAloud.chunks('   ', 100), isEmpty);
     });
+
+    test('the first piece is short so speech starts sooner', () {
+      final text = List.generate(80, (i) => '문장 $i 입니다.').join(' ');
+      final parts = ReadAloud.speechParts(text);
+      expect(parts.first.length, lessThanOrEqualTo(160));
+      expect(parts.skip(1).every((p) => p.length <= 480), isTrue);
+      expect(parts.join(' '), text);
+      expect(ReadAloud.speechParts('짧아요'), ['짧아요']);
+      expect(ReadAloud.speechParts('  '), isEmpty);
+    });
   });
 
   group('voice notes', () {

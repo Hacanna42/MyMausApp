@@ -8,6 +8,43 @@ import '../protocol.dart';
 import '../ui_common.dart';
 import 'read_aloud.dart';
 
+/// How a Walkie conversation runs, from the push-to-talk settings.
+class WalkieOptions {
+  const WalkieOptions({
+    this.reviewsFirst = false,
+    this.keepsListening = true,
+    this.speaksProgress = true,
+  });
+
+  /// Shows what was heard for a send or discard instead of sending it.
+  final bool reviewsFirst;
+
+  /// Listens again once the reply has been read.
+  final bool keepsListening;
+
+  /// Says what the bot is doing while it works.
+  final bool speaksProgress;
+
+  static const reviewKey = 'mymaus.walkie.review';
+  static const listenKey = 'mymaus.walkie.keepListening';
+  static const progressKey = 'mymaus.walkie.progress';
+
+  static Future<WalkieOptions> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    return WalkieOptions(
+      reviewsFirst: prefs.getBool(reviewKey) ?? false,
+      keepsListening: prefs.getBool(listenKey) ?? true,
+      speaksProgress: prefs.getBool(progressKey) ?? true,
+    );
+  }
+
+  static Future<void> save(String key, bool value) async {
+    if (!await (await SharedPreferences.getInstance()).setBool(key, value)) {
+      throw StateError('Could not save Walkie setting $key');
+    }
+  }
+}
+
 class WalkieVoice {
   static const _key = 'mymaus.walkie.agentVoice';
 
@@ -39,6 +76,7 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
     'Hello. This is how replies sound in push to talk.',
   );
   bool? _botVoice;
+  WalkieOptions? _options;
   bool _saving = false;
   bool _previewing = false;
   _VoiceStatus _status = _VoiceStatus.checking;
@@ -52,7 +90,13 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
   Future<void> _load() async {
     try {
       final botVoice = await WalkieVoice.usesBotVoice();
-      if (mounted) setState(() => _botVoice = botVoice);
+      final options = await WalkieOptions.load();
+      if (mounted) {
+        setState(() {
+          _botVoice = botVoice;
+          _options = options;
+        });
+      }
     } catch (_) {
       if (mounted) {
         notice(
@@ -95,6 +139,54 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
     }
   }
 
+  Future<void> _saveOption(String key, bool value) async {
+    final options = _options;
+    if (options == null) return;
+    setState(() {
+      _saving = true;
+      _options = WalkieOptions(
+        reviewsFirst: key == WalkieOptions.reviewKey
+            ? value
+            : options.reviewsFirst,
+        keepsListening: key == WalkieOptions.listenKey
+            ? value
+            : options.keepsListening,
+        speaksProgress: key == WalkieOptions.progressKey
+            ? value
+            : options.speaksProgress,
+      );
+    });
+    try {
+      await WalkieOptions.save(key, value);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _options = options);
+        notice(context, tr('설정을 저장하지 못했어요.', 'Couldn\'t save the setting.'));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _option(
+    String key,
+    bool Function(WalkieOptions) value,
+    IconData icon,
+    String title,
+    String subtitle,
+  ) {
+    final options = _options;
+    return SwitchListTile(
+      secondary: Icon(icon),
+      value: options == null ? value(const WalkieOptions()) : value(options),
+      onChanged: options == null || _saving
+          ? null
+          : (on) => _saveOption(key, on),
+      title: Text(title),
+      subtitle: Text(subtitle),
+    );
+  }
+
   Future<void> _preview() async {
     if (_previewing) {
       await ReadAloud.stop();
@@ -127,7 +219,7 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('눌러 말하기 음성 설정', 'Push to talk voice'))),
+    appBar: AppBar(title: Text(tr('눌러 말하기 설정', 'Push to talk settings'))),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -179,6 +271,37 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
                   : tr('샘플 들어 보기', 'Play a sample'),
             ),
             onTap: _botVoice == null ? null : _preview,
+          ),
+          const Divider(),
+          _option(
+            WalkieOptions.reviewKey,
+            (options) => options.reviewsFirst,
+            Icons.rate_review_outlined,
+            tr('보내기 전에 확인하기', 'Check before sending'),
+            tr(
+              '끄면 말을 마치는 대로 바로 보내요.',
+              'When off, what you say is sent as soon as you finish.',
+            ),
+          ),
+          _option(
+            WalkieOptions.listenKey,
+            (options) => options.keepsListening,
+            Icons.hearing_outlined,
+            tr('답을 다 읽으면 이어서 듣기', 'Listen again after the reply'),
+            tr(
+              '전화하듯 이어서 말할 수 있어요. 한동안 조용하면 듣기를 멈춰요.',
+              'Keep talking like on a call. Listening stops after a quiet moment.',
+            ),
+          ),
+          _option(
+            WalkieOptions.progressKey,
+            (options) => options.speaksProgress,
+            Icons.campaign_outlined,
+            tr('작업 중에 진행 상황 알려 주기', 'Say what the bot is doing'),
+            tr(
+              '봇이 오래 작업하면 30초마다 짧게 알려 줘요.',
+              'While the bot works, a short update every 30 seconds.',
+            ),
           ),
         ],
       ),

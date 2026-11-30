@@ -171,7 +171,7 @@ class ReadAloud {
     String text,
     int generation,
   ) async {
-    final parts = chunks(text, 480);
+    final parts = speechParts(text);
     Directory? folder;
     try {
       folder = await getTemporaryDirectory();
@@ -230,6 +230,16 @@ class ReadAloud {
     } catch (_) {
       // No engine on this phone: nothing more to do.
     }
+  }
+
+  /// [text] in pieces for the computer's voice: a short first piece, so
+  /// the first words play while the rest is still being made.
+  static List<String> speechParts(String text) {
+    final whole = text.trim();
+    if (whole.isEmpty) return const [];
+    final head = chunks(whole, 160).first;
+    final rest = whole.substring(head.length).trim();
+    return [head, if (rest.isNotEmpty) ...chunks(rest, 480)];
   }
 
   /// Splits [text] into pieces of at most [limit] characters, preferring
