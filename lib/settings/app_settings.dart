@@ -65,6 +65,9 @@ class AppSettings extends ChangeNotifier {
   bool notifyProgress = false;
   bool keepConnected = false;
 
+  /// Download and install new GitHub releases of the app on its own.
+  bool autoUpdate = true;
+
   /// The welcome screen was seen (or a computer was paired).
   bool welcomed = false;
 
@@ -117,6 +120,7 @@ class AppSettings extends ChangeNotifier {
       notifyRoutines = flag('notifyRoutines', notifyRoutines);
       notifyProgress = flag('notifyProgress', notifyProgress);
       keepConnected = flag('keepConnected', keepConnected);
+      autoUpdate = flag('autoUpdate', autoUpdate);
       welcomed = flag('welcomed', welcomed);
     } catch (_) {
       // Without storage the defaults apply for this run.
@@ -196,6 +200,11 @@ class AppSettings extends ChangeNotifier {
   Future<void> setNotifyProgress(bool value) {
     notifyProgress = value;
     return _store('notifyProgress', value);
+  }
+
+  Future<void> setAutoUpdate(bool value) {
+    autoUpdate = value;
+    return _store('autoUpdate', value);
   }
 
   Future<void> setWelcomed(bool value) {

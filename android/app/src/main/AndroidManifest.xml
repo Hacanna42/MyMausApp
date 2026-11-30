@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Installing an APK a bot sent asks the system installer, after the person allows it. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Automatic updates: Android 12+ lets the app install its own new version without asking. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application
         android:label="MyMaus"
@@ -90,6 +92,11 @@
                 android:resource="@xml/home_status_widget_info" />
         </receiver>
         <receiver android:name=".NotificationAnswerReceiver" android:exported="false" />
+        <receiver android:name=".AppUpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.opened"

@@ -19,6 +19,7 @@ import 'notifications.dart';
 import 'protocol.dart';
 import 'settings/app_settings.dart';
 import 'settings/app_skin.dart';
+import 'settings/app_updates.dart';
 import 'settings/pairing_diagnostics_page.dart';
 import 'share/share_page.dart';
 import 'share/share_payload.dart';
@@ -38,6 +39,7 @@ class MyMaus extends StatefulWidget {
 
 class _MyMausState extends State<MyMaus> with WidgetsBindingObserver {
   late final settings = widget.settings ?? AppSettings();
+  late final _updates = AppUpdates(settings);
   final _routes = RouteObserver<PageRoute<dynamic>>();
   static const _language = MethodChannel('mymaus/language');
   LanguageChoice? _languageOnPhone;
@@ -50,8 +52,9 @@ class _MyMausState extends State<MyMaus> with WidgetsBindingObserver {
     settings.addListener(_applyLanguage);
     if (settings.loaded) {
       _tellPhoneLanguage();
+      unawaited(_updates.start());
     } else {
-      unawaited(settings.load());
+      unawaited(settings.load().then((_) => _updates.start()));
     }
   }
 
@@ -89,9 +92,14 @@ class _MyMausState extends State<MyMaus> with WidgetsBindingObserver {
   void didChangeLocales(List<Locale>? locales) => _applyLanguage();
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _updates.lifecycle(state);
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     settings.removeListener(_applyLanguage);
+    _updates.dispose();
     if (widget.settings == null) settings.dispose();
     super.dispose();
   }
@@ -99,19 +107,22 @@ class _MyMausState extends State<MyMaus> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => AppSettingsScope(
     settings: settings,
-    child: ListenableBuilder(
-      listenable: settings,
-      builder: (context, _) => MaterialApp(
-        title: 'MyMausApp',
-        debugShowCheckedModeBanner: false,
-        locale: appLanguage.locale,
-        supportedLocales: [for (final l in AppLanguage.values) l.locale],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: mausTheme(Brightness.light, settings.skin),
-        darkTheme: mausTheme(Brightness.dark, settings.skin),
-        themeMode: settings.skin.themeMode,
-        navigatorObservers: [_routes],
-        home: Dashboard(routeObserver: _routes),
+    child: AppUpdatesScope(
+      updates: _updates,
+      child: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => MaterialApp(
+          title: 'MyMausApp',
+          debugShowCheckedModeBanner: false,
+          locale: appLanguage.locale,
+          supportedLocales: [for (final l in AppLanguage.values) l.locale],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: mausTheme(Brightness.light, settings.skin),
+          darkTheme: mausTheme(Brightness.dark, settings.skin),
+          themeMode: settings.skin.themeMode,
+          navigatorObservers: [_routes],
+          home: Dashboard(routeObserver: _routes),
+        ),
       ),
     ),
   );

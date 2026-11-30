@@ -289,6 +289,7 @@ class MainActivity : FlutterActivity() {
         HomeStatusWidget.register(flutterEngine, applicationContext)
         Haptics.register(flutterEngine, applicationContext)
         AppLocale.register(flutterEngine, applicationContext)
+        AppUpdates.register(flutterEngine, applicationContext)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIFICATIONS)
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -376,6 +377,16 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
         attached = false
         releaseDetachedEngine(applicationContext)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdates.resumed(this)
+    }
+
+    override fun onPause() {
+        AppUpdates.paused(this)
+        super.onPause()
     }
 
     override fun onPostResume() {

@@ -18,6 +18,7 @@ import '../voice/live_settings.dart';
 import '../voice/read_aloud.dart';
 import '../workspace.dart';
 import 'app_settings.dart';
+import 'app_updates.dart';
 import 'developer_diagnostics_page.dart';
 import 'link_diagnostics_page.dart';
 import 'pairing_diagnostics_page.dart';
@@ -536,6 +537,16 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
+      if (_section == _SettingsSection.connection &&
+          defaultTargetPlatform == TargetPlatform.android)
+        if (AppUpdates.maybeOf(context) case final updates?)
+          _SettingsGroup(
+            tr('앱 업데이트', 'App updates'),
+            children: [
+              AutoUpdateTile(updates: updates),
+              UpdateStatusTile(updates: updates),
+            ],
+          ),
       if (_section == _SettingsSection.connection)
         _SettingsGroup(
           tr('정보', 'About'),
