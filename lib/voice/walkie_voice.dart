@@ -47,6 +47,7 @@ class WalkieOptions {
 
 class WalkieVoice {
   static const _key = 'mymaus.walkie.agentVoice';
+  static const _botKey = 'mymaus.walkie.botVoice.';
 
   static Future<bool> usesBotVoice() async =>
       (await SharedPreferences.getInstance()).getBool(_key) ?? true;
@@ -56,13 +57,57 @@ class WalkieVoice {
       throw StateError('Could not save Walkie voice preference');
     }
   }
+
+  /// The voice picked on this phone for [botId], or null to follow the
+  /// computer. The computer takes a bot's voice only from itself, so the
+  /// pick stays on this phone.
+  static Future<String?> chosenFor(String botId) async {
+    final id = (await SharedPreferences.getInstance()).getString(
+      '$_botKey$botId',
+    );
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  /// Picks [voiceId] for [botId] on this phone; null follows the computer.
+  static Future<void> choose(String botId, String? voiceId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = voiceId == null || voiceId.isEmpty
+        ? await prefs.remove('$_botKey$botId')
+        : await prefs.setString('$_botKey$botId', voiceId);
+    if (!saved) throw StateError('Could not save the voice for $botId');
+  }
+
+  /// The voice Walkie reads [botId]'s answers in: this phone's pick, else
+  /// the one picked on the computer ([computerVoice]). Null is the
+  /// computer's default voice.
+  static Future<String?> voiceFor(String botId, String? computerVoice) async {
+    if (!await usesBotVoice()) return null;
+    return await chosenFor(botId) ?? computerVoice;
+  }
 }
 
+String get _sample => tr(
+  '안녕하세요. 눌러 말하기에서는 이렇게 답변을 읽어 줘요.',
+  'Hello. This is how replies sound in push to talk.',
+);
+
 class WalkieVoicePage extends StatefulWidget {
-  const WalkieVoicePage({super.key, required this.api, this.voiceId});
+  const WalkieVoicePage({
+    super.key,
+    required this.api,
+    this.voiceId,
+    this.botId,
+    this.botName,
+  });
 
   final MausApi? api;
+
+  /// The voice picked for the bot on the computer.
   final String? voiceId;
+
+  /// The bot whose voice can be picked here, when opened from its Walkie.
+  final String? botId;
+  final String? botName;
 
   @override
   State<WalkieVoicePage> createState() => _WalkieVoicePageState();
@@ -71,11 +116,9 @@ class WalkieVoicePage extends StatefulWidget {
 enum _VoiceStatus { checking, configured, missing, unreachable }
 
 class _WalkieVoicePageState extends State<WalkieVoicePage> {
-  static String get _sample => tr(
-    '안녕하세요. 눌러 말하기에서는 이렇게 답변을 읽어 줘요.',
-    'Hello. This is how replies sound in push to talk.',
-  );
   bool? _botVoice;
+  String? _chosen;
+  List<ComputerVoice>? _voices;
   WalkieOptions? _options;
   bool _saving = false;
   bool _previewing = false;
@@ -91,10 +134,13 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
     try {
       final botVoice = await WalkieVoice.usesBotVoice();
       final options = await WalkieOptions.load();
+      final bot = widget.botId;
+      final chosen = bot == null ? null : await WalkieVoice.chosenFor(bot);
       if (mounted) {
         setState(() {
           _botVoice = botVoice;
           _options = options;
+          _chosen = chosen;
         });
       }
     } catch (_) {
@@ -119,7 +165,72 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
         // The sample can still use the phone's speech engine.
       }
     }
-    if (mounted) setState(() => _status = status);
+    var voices = const <ComputerVoice>[];
+    if (api != null &&
+        status == _VoiceStatus.configured &&
+        widget.botId != null) {
+      try {
+        voices = await ReadAloud.computerVoices(api);
+      } catch (_) {
+        // Only the computer's own pick is left to follow.
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _status = status;
+        _voices = voices;
+      });
+    }
+  }
+
+  String _label(String id) =>
+      _voices?.where((voice) => voice.id == id).firstOrNull?.label ?? id;
+
+  String get _botVoiceLine {
+    if (_status != _VoiceStatus.configured) {
+      return tr(
+        '컴퓨터에 음성이 설정되면 고를 수 있어요.',
+        'You can pick one once your computer has a voice.',
+      );
+    }
+    if (_botVoice == false) {
+      return tr(
+        '봇마다 다른 목소리를 켜면 고를 수 있어요.',
+        'Turn on a different voice for each bot to pick one.',
+      );
+    }
+    if (_chosen case final chosen?) {
+      return tr(
+        '${_label(chosen)} · 이 휴대폰에서 골랐어요',
+        '${_label(chosen)} · Picked on this phone',
+      );
+    }
+    final own = widget.voiceId?.trim() ?? '';
+    return own.isEmpty
+        ? tr('컴퓨터의 기본 목소리', 'Your computer\'s default voice')
+        : tr('${_label(own)} · 컴퓨터 설정', '${_label(own)} · From your computer');
+  }
+
+  Future<void> _pickVoice() async {
+    final bot = widget.botId;
+    if (bot == null) return;
+    if (_previewing) await ReadAloud.stop();
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BotVoicePage(
+          api: widget.api,
+          name: widget.botName ?? tr('봇', 'Bot'),
+          voices: _voices ?? const [],
+          computerVoice: widget.voiceId,
+          chosen: _chosen,
+          onChoose: (voice) async {
+            await WalkieVoice.choose(bot, voice);
+            if (mounted) setState(() => _chosen = voice);
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _save(bool enabled) async {
@@ -197,7 +308,7 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
       await ReadAloud.speak(
         _sample,
         api: widget.api,
-        voiceId: _botVoice == false ? null : widget.voiceId,
+        voiceId: _botVoice == false ? null : _chosen ?? widget.voiceId,
       );
     } catch (_) {
       if (mounted) {
@@ -272,6 +383,24 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
             ),
             onTap: _botVoice == null ? null : _preview,
           ),
+          if (widget.botId != null)
+            ListTile(
+              key: const Key('walkie-bot-voice'),
+              leading: const Icon(Icons.graphic_eq),
+              title: Text(
+                tr(
+                  '${widget.botName ?? '봇'}의 목소리',
+                  '${widget.botName ?? 'Bot'}\'s voice',
+                ),
+              ),
+              subtitle: Text(_botVoiceLine),
+              trailing: const Icon(Icons.chevron_right),
+              enabled:
+                  _botVoice == true &&
+                  _status == _VoiceStatus.configured &&
+                  _voices != null,
+              onTap: _pickVoice,
+            ),
           const Divider(),
           _option(
             WalkieOptions.reviewKey,
@@ -303,6 +432,177 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
               'While the bot works, a short update every 30 seconds.',
             ),
           ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Picks one bot's Walkie voice from the computer's voices, each with a
+/// sample to hear first.
+class BotVoicePage extends StatefulWidget {
+  const BotVoicePage({
+    super.key,
+    required this.api,
+    required this.name,
+    required this.voices,
+    required this.onChoose,
+    this.computerVoice,
+    this.chosen,
+  });
+
+  final MausApi? api;
+  final String name;
+  final List<ComputerVoice> voices;
+
+  /// The voice picked for the bot on the computer, followed without a pick.
+  final String? computerVoice;
+
+  /// The voice picked on this phone.
+  final String? chosen;
+  final Future<void> Function(String? voice) onChoose;
+
+  @override
+  State<BotVoicePage> createState() => _BotVoicePageState();
+}
+
+class _BotVoicePageState extends State<BotVoicePage> {
+  /// The row whose sample plays: a voice id, '' for the computer's pick.
+  String? _playing;
+  int _sampleRun = 0;
+  late String? _chosen = widget.chosen;
+  bool _saving = false;
+
+  String get _computerLine {
+    final own = widget.computerVoice?.trim() ?? '';
+    if (own.isEmpty) return tr('컴퓨터의 기본 목소리', 'Your computer\'s default voice');
+    final label =
+        widget.voices.where((voice) => voice.id == own).firstOrNull?.label ??
+        own;
+    return tr('컴퓨터에서 고른 $label', '$label, picked on your computer');
+  }
+
+  Future<void> _play(String row, String? voice) async {
+    if (_playing == row) {
+      await ReadAloud.stop();
+      return;
+    }
+    final run = ++_sampleRun;
+    setState(() => _playing = row);
+    try {
+      await ReadAloud.speak(_sample, api: widget.api, voiceId: voice);
+    } catch (_) {
+      if (mounted && run == _sampleRun) {
+        notice(
+          context,
+          tr('음성 샘플을 재생하지 못했어요.', 'Couldn\'t play the voice sample.'),
+        );
+      }
+    } finally {
+      if (mounted && run == _sampleRun) setState(() => _playing = null);
+    }
+  }
+
+  Future<void> _choose(String? voice) async {
+    if (_saving || voice == _chosen) return;
+    final before = _chosen;
+    setState(() {
+      _saving = true;
+      _chosen = voice;
+    });
+    try {
+      await widget.onChoose(voice);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _chosen = before);
+        notice(context, tr('목소리를 저장하지 못했어요.', 'Couldn\'t save the voice.'));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_playing != null) unawaited(ReadAloud.stop());
+    super.dispose();
+  }
+
+  Widget _row({
+    required String row,
+    required String? voice,
+    required String title,
+    String? subtitle,
+  }) {
+    final picked = voice == _chosen;
+    final playing = _playing == row;
+    return ListTile(
+      key: Key('voice-$row'),
+      leading: Icon(
+        picked ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: picked ? Theme.of(context).colorScheme.primary : null,
+      ),
+      title: Text(title),
+      subtitle: subtitle == null || subtitle.isEmpty
+          ? null
+          : Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+      selected: picked,
+      onTap: _saving ? null : () => _choose(voice),
+      trailing: IconButton(
+        key: Key('voice-sample-$row'),
+        tooltip: playing
+            ? tr('샘플 멈추기', 'Stop sample')
+            : tr('샘플 들어 보기', 'Play a sample'),
+        icon: Icon(
+          playing ? Icons.stop_circle_outlined : Icons.play_circle_outline,
+        ),
+        onPressed: () => _play(row, voice ?? widget.computerVoice),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(tr('${widget.name}의 목소리', '${widget.name}\'s voice')),
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              tr(
+                '눌러 말하기에서 이 봇의 답을 읽을 목소리예요. 이 휴대폰에만 저장돼요.',
+                'The voice that reads this bot\'s replies in push to talk. Saved on this phone only.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          _row(
+            row: '',
+            voice: null,
+            title: tr('컴퓨터 설정 따르기', 'Follow your computer'),
+            subtitle: _computerLine,
+          ),
+          const Divider(),
+          if (widget.voices.isEmpty)
+            ListTile(
+              title: Text(
+                tr(
+                  '컴퓨터에서 목소리 목록을 받지 못했어요.',
+                  'Couldn\'t get the voices from your computer.',
+                ),
+              ),
+            ),
+          for (final voice in widget.voices)
+            _row(
+              row: voice.id,
+              voice: voice.id,
+              title: voice.label,
+              subtitle: voice.description,
+            ),
         ],
       ),
     ),

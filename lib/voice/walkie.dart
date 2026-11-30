@@ -646,7 +646,7 @@ class Walkie extends ChangeNotifier {
         (generation == null || generation == _generation) &&
         identical(store.active, chat);
     if (_speak case final speak?) return speak(text);
-    final voice = await WalkieVoice.usesBotVoice() ? voiceId : null;
+    final voice = await WalkieVoice.voiceFor(chat.id, voiceId);
     if (!current()) return;
     final prepared = await _prepared(text, voice);
     if (!current()) return;
@@ -769,8 +769,12 @@ class _WalkiePageState extends State<WalkiePage> {
     unawaited(
       Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) =>
-              WalkieVoicePage(api: widget.store.api, voiceId: widget.voiceId),
+          builder: (_) => WalkieVoicePage(
+            api: widget.store.api,
+            voiceId: widget.voiceId,
+            botId: widget.chat.id,
+            botName: widget.name,
+          ),
         ),
       ),
     );
