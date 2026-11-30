@@ -657,11 +657,12 @@ class Walkie extends ChangeNotifier {
   Future<String> _prepared(String text, String? voice) async {
     final api = store.api;
     if (api == null) return text;
+    final computerVoice = PhoneVoice.parse(voice) == null ? voice : null;
     try {
       final result = await api.call(
         'POST',
         '/api/tts/prepare',
-        body: {'text': ReadAloud.plainText(text), 'voiceId': ?voice},
+        body: {'text': ReadAloud.plainText(text), 'voiceId': ?computerVoice},
         timeout: const Duration(seconds: 8),
       );
       final parts = (result['utterances'] as List?)?.whereType<String>().where(

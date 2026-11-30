@@ -22,6 +22,30 @@ class ComputerVoice {
   final String? description;
 }
 
+/// One voice of the phone's own speech engine.
+class PhoneVoice {
+  const PhoneVoice(this.name, this.locale, {this.network = false});
+  final String name;
+  final String locale;
+
+  /// Speaks only with an internet connection.
+  final bool network;
+
+  static const _prefix = 'phone:';
+
+  /// How a pick of this voice is saved: `phone:<locale>:<name>`.
+  String get id => '$_prefix$locale:$name';
+
+  /// The phone voice saved as [id], or null for a computer voice.
+  static PhoneVoice? parse(String? id) {
+    if (id == null || !id.startsWith(_prefix)) return null;
+    final rest = id.substring(_prefix.length);
+    final cut = rest.indexOf(':');
+    if (cut <= 0 || cut == rest.length - 1) return null;
+    return PhoneVoice(rest.substring(cut + 1), rest.substring(0, cut));
+  }
+}
+
 /// Reads a reply aloud.
 ///
 /// When a [MausApi] is given, the computer can speak (its TTS is configured
@@ -30,7 +54,8 @@ class ComputerVoice {
 /// computer voice off, the text is synthesized on the computer with
 /// `POST /api/tts/speak` and played here — the same route OpenMausBot's app
 /// uses for voice previews. Otherwise, or if that fails before any audio
-/// played, the phone's own text-to-speech engine reads it.
+/// played, the phone's own text-to-speech engine reads it. A [PhoneVoice]
+/// id always reads on the phone, in that voice.
 class ReadAloud {
   ReadAloud._();
 
@@ -47,6 +72,9 @@ class ReadAloud {
   static AudioPlayer? _player;
   static int _generation = 0;
   static final _configs = <String, (DateTime, String?)>{};
+
+  /// Whether a [PhoneVoice] replaced the engine's own default voice.
+  static bool _phoneVoiceSet = false;
 
   /// Whether the computer voice is preferred when available (default on).
   static Future<bool> prefersComputer() async =>
@@ -81,6 +109,37 @@ class ReadAloud {
     ];
   }
 
+  /// The phone's installed voices in this app's language, the ones that
+  /// work offline first.
+  static Future<List<PhoneVoice>> phoneVoices() async {
+    final language = appLanguage == AppLanguage.en ? 'en' : 'ko';
+    // An engine that never binds would leave the list loading for good.
+    final rows = await (_tts ??= FlutterTts()).getVoices.timeout(
+      const Duration(seconds: 5),
+    );
+    final voices = [
+      for (final row in rows is List ? rows : const [])
+        if (row is Map)
+          if ((row['name'], row['locale'])
+              case (final String name, final String locale)
+              when name.isNotEmpty &&
+                  locale.toLowerCase().split(RegExp('[-_]')).first ==
+                      language &&
+                  !'${row['features'] ?? ''}'.contains('notInstalled'))
+            PhoneVoice(
+              name,
+              locale,
+              network: '${row['network_required']}' == '1',
+            ),
+    ];
+    voices.sort(
+      (a, b) => a.network != b.network
+          ? (a.network ? 1 : -1)
+          : a.name.compareTo(b.name),
+    );
+    return voices;
+  }
+
   /// Computer TTS audio (mp3) for one short [text] in [voiceId].
   static Future<Uint8List> computerSpeech(
     MausApi api,
@@ -96,7 +155,8 @@ class ReadAloud {
 
   /// Reads [markdown] aloud. Stops whatever was being read before.
   ///
-  /// [voiceId] is the bot's own voice (`bot['voice']`) when known.
+  /// [voiceId] is the bot's own voice (`bot['voice']`) when known, or a
+  /// [PhoneVoice] id.
   static Future<void> speak(
     String markdown, {
     MausApi? api,
@@ -109,9 +169,10 @@ class ReadAloud {
     current = markdown;
     speaking.value = true;
     VoiceOutput.claim(_owner, stop);
+    final phone = PhoneVoice.parse(voiceId);
     try {
       var rest = text;
-      if (api != null && await prefersComputer()) {
+      if (phone == null && api != null && await prefersComputer()) {
         final voice = await _computerVoice(api, voiceId);
         if (generation != _generation) return;
         if (voice != null) {
@@ -119,7 +180,7 @@ class ReadAloud {
         }
       }
       if (generation != _generation || rest.isEmpty) return;
-      await _speakOnPhone(rest, generation);
+      await _speakOnPhone(rest, generation, phone);
     } finally {
       if (generation == _generation) {
         current = null;
@@ -218,11 +279,26 @@ class ReadAloud {
     return '';
   }
 
-  static Future<void> _speakOnPhone(String text, int generation) async {
+  static Future<void> _speakOnPhone(
+    String text,
+    int generation, [
+    PhoneVoice? voice,
+  ]) async {
     final tts = _tts ??= FlutterTts();
     try {
       await tts.awaitSpeakCompletion(true);
-      if (RegExp(r'[가-힣]').hasMatch(text)) await tts.setLanguage('ko-KR');
+      if (voice != null &&
+          await tts.setVoice({'name': voice.name, 'locale': voice.locale}) ==
+              1) {
+        _phoneVoiceSet = true;
+      } else {
+        // The engine keeps a voice set before; this reply has none.
+        if (_phoneVoiceSet) {
+          await tts.clearVoice().catchError((Object _) {});
+          _phoneVoiceSet = false;
+        }
+        if (RegExp(r'[가-힣]').hasMatch(text)) await tts.setLanguage('ko-KR');
+      }
       for (final part in chunks(text, 3500)) {
         if (generation != _generation) return;
         await tts.speak(part);

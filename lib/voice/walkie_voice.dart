@@ -58,9 +58,9 @@ class WalkieVoice {
     }
   }
 
-  /// The voice picked on this phone for [botId], or null to follow the
-  /// computer. The computer takes a bot's voice only from itself, so the
-  /// pick stays on this phone.
+  /// The voice picked on this phone for [botId]: a computer voice id or a
+  /// [PhoneVoice] id, or null to follow the computer. The computer takes a
+  /// bot's voice only from itself, so the pick stays on this phone.
   static Future<String?> chosenFor(String botId) async {
     final id = (await SharedPreferences.getInstance()).getString(
       '$_botKey$botId',
@@ -84,6 +84,14 @@ class WalkieVoice {
     if (!await usesBotVoice()) return null;
     return await chosenFor(botId) ?? computerVoice;
   }
+}
+
+/// [id]'s place among [voices] as a name, since engine names are codes.
+String _phoneLabel(List<PhoneVoice>? voices, String id) {
+  final index = voices?.indexWhere((voice) => voice.id == id) ?? -1;
+  return index < 0
+      ? tr('휴대폰 목소리', 'Phone voice')
+      : tr('휴대폰 목소리 ${index + 1}', 'Phone voice ${index + 1}');
 }
 
 String get _sample => tr(
@@ -119,6 +127,7 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
   bool? _botVoice;
   String? _chosen;
   List<ComputerVoice>? _voices;
+  List<PhoneVoice>? _phoneVoices;
   WalkieOptions? _options;
   bool _saving = false;
   bool _previewing = false;
@@ -166,44 +175,59 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
       }
     }
     var voices = const <ComputerVoice>[];
-    if (api != null &&
-        status == _VoiceStatus.configured &&
-        widget.botId != null) {
+    var phoneVoices = const <PhoneVoice>[];
+    if (widget.botId != null) {
+      if (api != null && status == _VoiceStatus.configured) {
+        try {
+          voices = await ReadAloud.computerVoices(api);
+        } catch (_) {
+          // Only the computer's own pick is left to follow.
+        }
+      }
       try {
-        voices = await ReadAloud.computerVoices(api);
+        phoneVoices = await ReadAloud.phoneVoices();
       } catch (_) {
-        // Only the computer's own pick is left to follow.
+        // No speech engine to list: the computer's voices are left.
       }
     }
     if (mounted) {
       setState(() {
         _status = status;
         _voices = voices;
+        _phoneVoices = phoneVoices;
       });
     }
   }
 
-  String _label(String id) =>
-      _voices?.where((voice) => voice.id == id).firstOrNull?.label ?? id;
+  String _label(String id) => PhoneVoice.parse(id) != null
+      ? _phoneLabel(_phoneVoices, id)
+      : _voices?.where((voice) => voice.id == id).firstOrNull?.label ?? id;
+
+  bool get _canPick =>
+      _botVoice == true &&
+      (_voices?.isNotEmpty == true || _phoneVoices?.isNotEmpty == true);
 
   String get _botVoiceLine {
-    if (_status != _VoiceStatus.configured) {
-      return tr(
-        '컴퓨터에 음성이 설정되면 고를 수 있어요.',
-        'You can pick one once your computer has a voice.',
-      );
-    }
     if (_botVoice == false) {
       return tr(
         '봇마다 다른 목소리를 켜면 고를 수 있어요.',
         'Turn on a different voice for each bot to pick one.',
       );
     }
+    if (_voices == null || _phoneVoices == null) {
+      return tr('목소리를 확인하는 중이에요.', 'Checking voices.');
+    }
     if (_chosen case final chosen?) {
       return tr(
         '${_label(chosen)} · 이 휴대폰에서 골랐어요',
         '${_label(chosen)} · Picked on this phone',
       );
+    }
+    if (!_canPick) {
+      return tr('고를 수 있는 목소리가 없어요.', 'There are no voices to pick.');
+    }
+    if (_status != _VoiceStatus.configured) {
+      return tr('휴대폰의 기본 목소리', 'The phone\'s default voice');
     }
     final own = widget.voiceId?.trim() ?? '';
     return own.isEmpty
@@ -222,6 +246,8 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
           api: widget.api,
           name: widget.botName ?? tr('봇', 'Bot'),
           voices: _voices ?? const [],
+          phoneVoices: _phoneVoices ?? const [],
+          computerReady: _status == _VoiceStatus.configured,
           computerVoice: widget.voiceId,
           chosen: _chosen,
           onChoose: (voice) async {
@@ -395,10 +421,7 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
               ),
               subtitle: Text(_botVoiceLine),
               trailing: const Icon(Icons.chevron_right),
-              enabled:
-                  _botVoice == true &&
-                  _status == _VoiceStatus.configured &&
-                  _voices != null,
+              enabled: _canPick,
               onTap: _pickVoice,
             ),
           const Divider(),
@@ -438,8 +461,8 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
   );
 }
 
-/// Picks one bot's Walkie voice from the computer's voices, each with a
-/// sample to hear first.
+/// Picks one bot's Walkie voice from the computer's and the phone's voices,
+/// each with a sample to hear first.
 class BotVoicePage extends StatefulWidget {
   const BotVoicePage({
     super.key,
@@ -447,6 +470,8 @@ class BotVoicePage extends StatefulWidget {
     required this.name,
     required this.voices,
     required this.onChoose,
+    this.phoneVoices = const [],
+    this.computerReady = true,
     this.computerVoice,
     this.chosen,
   });
@@ -454,6 +479,10 @@ class BotVoicePage extends StatefulWidget {
   final MausApi? api;
   final String name;
   final List<ComputerVoice> voices;
+  final List<PhoneVoice> phoneVoices;
+
+  /// Whether the computer can speak; without it replies read on the phone.
+  final bool computerReady;
 
   /// The voice picked for the bot on the computer, followed without a pick.
   final String? computerVoice;
@@ -474,6 +503,9 @@ class _BotVoicePageState extends State<BotVoicePage> {
   bool _saving = false;
 
   String get _computerLine {
+    if (!widget.computerReady) {
+      return tr('휴대폰의 기본 목소리', 'The phone\'s default voice');
+    }
     final own = widget.computerVoice?.trim() ?? '';
     if (own.isEmpty) return tr('컴퓨터의 기본 목소리', 'Your computer\'s default voice');
     final label =
@@ -561,6 +593,16 @@ class _BotVoicePageState extends State<BotVoicePage> {
     );
   }
 
+  Widget _heading(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -583,26 +625,44 @@ class _BotVoicePageState extends State<BotVoicePage> {
           _row(
             row: '',
             voice: null,
-            title: tr('컴퓨터 설정 따르기', 'Follow your computer'),
+            title: widget.computerReady
+                ? tr('컴퓨터 설정 따르기', 'Follow your computer')
+                : tr('기본 목소리', 'Default voice'),
             subtitle: _computerLine,
           ),
-          const Divider(),
-          if (widget.voices.isEmpty)
-            ListTile(
-              title: Text(
-                tr(
-                  '컴퓨터에서 목소리 목록을 받지 못했어요.',
-                  'Couldn\'t get the voices from your computer.',
+          if (widget.computerReady) ...[
+            const Divider(),
+            _heading(tr('컴퓨터 목소리', 'Computer voices')),
+            if (widget.voices.isEmpty)
+              ListTile(
+                title: Text(
+                  tr(
+                    '컴퓨터에서 목소리 목록을 받지 못했어요.',
+                    'Couldn\'t get the voices from your computer.',
+                  ),
                 ),
               ),
-            ),
-          for (final voice in widget.voices)
-            _row(
-              row: voice.id,
-              voice: voice.id,
-              title: voice.label,
-              subtitle: voice.description,
-            ),
+            for (final voice in widget.voices)
+              _row(
+                row: voice.id,
+                voice: voice.id,
+                title: voice.label,
+                subtitle: voice.description,
+              ),
+          ],
+          if (widget.phoneVoices.isNotEmpty) ...[
+            const Divider(),
+            _heading(tr('휴대폰 목소리', 'Phone voices')),
+            for (final voice in widget.phoneVoices)
+              _row(
+                row: voice.id,
+                voice: voice.id,
+                title: _phoneLabel(widget.phoneVoices, voice.id),
+                subtitle: voice.network
+                    ? tr('인터넷이 연결돼 있어야 읽어요', 'Needs an internet connection')
+                    : null,
+              ),
+          ],
         ],
       ),
     ),
