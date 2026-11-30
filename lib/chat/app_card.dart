@@ -17,7 +17,7 @@ import 'cards_kit.dart';
 /// Where the host page is said to load from, as OpenMausBot's Android app does.
 const appHostOrigin = 'https://appassets.androidplatform.net';
 const _hostUrl = '$appHostOrigin/app/app-host.html';
-const _hostVersion = '1.1.0';
+const _hostVersion = '1.2.0';
 const _rpcRefused = -32000;
 
 /// Heights a frame reported, per (message, rev), so a row scrolled back into
