@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'app_language.dart';
 import 'avatar_cache.dart';
 import 'chat/draft.dart';
+import 'chat/narration.dart' show Narration;
 import 'chat/transcript.dart';
 import 'chat/transfer.dart';
 import 'connection/encrypted_session.dart'
@@ -1067,7 +1068,7 @@ class Workspace extends ChangeNotifier {
 
   Future<void> reload(Conversation chat) => _latest(_requiredApi, chat);
 
-  Future<void> older(Conversation chat) async {
+  Future<void> older(Conversation chat, {int limit = 40}) async {
     final preview = _searchMessages;
     final before = field(transcript.firstOrNull, 'id');
     if (before == null || !transcriptHasOlder) return;
@@ -1075,7 +1076,7 @@ class Workspace extends ChangeNotifier {
     final result = await api.call(
       'GET',
       '${chat.threadPath}/messages',
-      query: {'limit': '40', 'before': before},
+      query: {'limit': '$limit', 'before': before},
     );
     if (!_isCurrent(api) ||
         !identical(active, chat) ||
@@ -1097,6 +1098,24 @@ class Workspace extends ChangeNotifier {
       _searchHasOlder = more;
     }
     _changed();
+  }
+
+  /// Loads earlier pages until the transcript reaches back to where [turn]
+  /// began, so a folded turn can show all it said. Tool steps fill pages
+  /// fast, so it asks for large ones, and stops after a few.
+  Future<void> olderUntilTurnStart(
+    Conversation chat,
+    String turn, {
+    int pages = 5,
+  }) async {
+    for (var page = 0; page < pages; page++) {
+      if (!transcriptHasOlder || Narration.reachesStart(transcript, turn)) {
+        return;
+      }
+      final before = field(transcript.firstOrNull, 'id');
+      await older(chat, limit: 200);
+      if (field(transcript.firstOrNull, 'id') == before) return;
+    }
   }
 
   /// Opens the page around a search hit without selecting a branch on the computer.

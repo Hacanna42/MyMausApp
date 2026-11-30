@@ -22,6 +22,7 @@ import 'package:mymausbot/chat/transcript.dart';
 import 'package:mymausbot/chat/transcript_scroll.dart';
 import 'package:mymausbot/chat/transcript_view.dart' show TranscriptSkeleton;
 import 'package:mymausbot/chat/transfer.dart';
+import 'package:mymausbot/chat/turn_fold.dart' show TurnFoldCard;
 import 'package:mymausbot/home/roster.dart' show HomeFeed;
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/settings/app_settings.dart';
@@ -145,13 +146,23 @@ class _HistoryWorkspace extends Workspace {
   }
 
   @override
-  Future<void> older(Conversation chat) async {
+  Future<void> older(Conversation chat, {int limit = 40}) async {
     requests++;
     await response;
     messages = [...earlier, ...messages];
     hasOlder = false;
     changed();
   }
+}
+
+/// Answers only a fold's request for the start of its turn: the chat's own
+/// look-ahead for older rows stays in flight.
+class _TurnStartWorkspace extends _HistoryWorkspace {
+  _TurnStartWorkspace(super.initial, super.earlier);
+
+  @override
+  Future<void> older(Conversation chat, {int limit = 40}) =>
+      limit > 40 ? super.older(chat, limit: limit) : Completer<void>().future;
 }
 
 class _QuietWorkspace extends Workspace {
@@ -1202,6 +1213,82 @@ https://example.org/article#heading
     );
     expect(find.text('Open settings.', findRichText: true), findsOneWidget);
   });
+
+  testWidgets(
+    'an opened turn loads its earlier steps into a small chat of its own',
+    (tester) async {
+      const chat = Conversation('a', 'thread', 'QA', room: false);
+      Json said(String id, int at, String text, {bool terminal = false}) => {
+        'id': id,
+        'role': 'bot',
+        'kind': 'text',
+        'text': text,
+        'turnId': 't1',
+        'at': at,
+        if (terminal) 'turnTerminal': true,
+      };
+      Json step(String id, int at) => {
+        'id': id,
+        'role': 'bot',
+        'kind': 'activity',
+        'turnId': 't1',
+        'at': at,
+      };
+      // The latest page starts in the middle of the turn, its first steps
+      // still on the computer.
+      final store = _TurnStartWorkspace(
+        [
+          step('s2', 4000),
+          said('n3', 5000, 'Third step.'),
+          said('done', 125000, 'Done.', terminal: true),
+        ],
+        [
+          user('ask', null, 1000, '해 줘'),
+          said('n1', 2000, 'First step.'),
+          step('s1', 2500),
+          said('n2', 3000, 'Second step.'),
+        ],
+      );
+      addTearDown(store.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatPage(store: store, chat: chat),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2분 0초 동안 작업했어요'), findsOneWidget);
+      expect(find.text('Third step.', findRichText: true), findsNothing);
+
+      await tester.tap(find.text('2분 0초 동안 작업했어요'));
+      await tester.pumpAndSettle();
+      // Opening asks for the start of the turn and keeps the fold open as
+      // the earlier steps join it, all in one frame of their own.
+      expect(store.requests, 1);
+      expect(find.text('2분 4초 동안 작업했어요'), findsOneWidget);
+      for (final text in ['First step.', 'Second step.', 'Third step.']) {
+        final bubble = find.text(text, findRichText: true);
+        expect(bubble, findsOneWidget);
+        expect(
+          find.ancestor(of: bubble, matching: find.byType(TurnFoldCard)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        tester.getTopLeft(find.text('First step.', findRichText: true)).dy,
+        lessThan(
+          tester.getTopLeft(find.text('Third step.', findRichText: true)).dy,
+        ),
+      );
+      expect(find.text('이전 과정 더 보기'), findsNothing);
+
+      // Closing and opening again does not page through history twice.
+      await tester.tap(find.text('2분 4초 동안 작업했어요'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2분 4초 동안 작업했어요'));
+      await tester.pumpAndSettle();
+      expect(store.requests, 1);
+    },
+  );
 
   testWidgets('a turn that ended without its answer mark keeps its messages', (
     tester,

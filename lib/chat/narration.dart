@@ -3,8 +3,10 @@ import '../protocol.dart';
 import 'cards_requests.dart' show signInPayload;
 import 'transcript.dart';
 
-/// A finished turn's in-between messages, folded behind one line.
-typedef TurnFold = ({List<Json> items, num elapsed});
+/// A finished turn's in-between messages, folded behind one line. [whole]
+/// is false while the turn began before the oldest loaded message, so
+/// earlier texts may still be on the computer.
+typedef TurnFold = ({String turn, List<Json> items, num elapsed, bool whole});
 
 /// What a bot wrote between its steps, kept out of the chat as a pile of
 /// bubbles the way the official apps do.
@@ -20,6 +22,7 @@ class Narration {
   Narration(List<Json> messages, {required bool busy}) {
     final open = <String, List<Json>>{};
     final startedAt = <String, num>{};
+    final whole = _reachedStarts(messages);
     num? lastUserAt;
     var lastUser = -1;
     for (final (index, message) in messages.indexed) {
@@ -33,11 +36,13 @@ class Narration {
         final items = open.remove(turn);
         if (items == null || items.isEmpty) continue;
         folds[items.first['id']] = (
+          turn: turn,
           items: items,
           elapsed: (_at(message) - (startedAt[turn] ?? _at(items.first))).clamp(
             0,
             double.infinity,
           ),
+          whole: whole.contains(turn),
         );
         for (final item in items) {
           folded[item['id']] = items.first['id'];
@@ -80,6 +85,26 @@ class Narration {
   bool leavesOut(Json message) {
     final id = message['id'];
     return hidden.contains(id) || (folded.containsKey(id) && folds[id] == null);
+  }
+
+  /// Whether [messages] reach back to where [turn] began: a person's
+  /// message or another turn comes before its first row. Pages run in
+  /// order, so then none of the turn is left on the computer.
+  static bool reachesStart(List<Json> messages, String turn) =>
+      _reachedStarts(messages).contains(turn);
+
+  static Set<String> _reachedStarts(List<Json> messages) {
+    final seen = <String>{};
+    final reached = <String>{};
+    var person = false;
+    for (final message in messages) {
+      final turn = field(message, 'turnId');
+      if (turn != null && turn.isNotEmpty && seen.add(turn)) {
+        if (person || seen.length > 1) reached.add(turn);
+      }
+      if (message['role'] == 'user') person = true;
+    }
+    return reached;
   }
 
   /// A bot's text inside a turn that can fold. Texts that carry files or a

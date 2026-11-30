@@ -9,12 +9,12 @@ import '../protocol.dart';
 import '../ui_common.dart';
 import '../workspace.dart';
 import 'cards.dart';
-import 'cards_kit.dart' show FoldedCards;
 import 'message_row.dart';
 import 'narration.dart';
 import 'swipe_reply.dart';
 import 'transcript.dart';
 import 'transcript_scroll.dart';
+import 'turn_fold.dart';
 
 /// The readable rows and their positions within a message snapshot.
 class _TranscriptLayout {
@@ -48,8 +48,14 @@ class _TranscriptLayout {
     }
     for (final (index, row) in rows.indexed) {
       positions[row['id']] = rows.length - 1 - index;
+      // A fold keeps its place and state when older pages bring the
+      // turn's start, and with it a new first message.
+      final fold = narration.folds[row['id']];
+      if (fold != null) positions[foldKey(fold)] = rows.length - 1 - index;
     }
   }
+
+  static String foldKey(TurnFold fold) => 'turn:${fold.turn}';
 
   final TranscriptIndex index;
   late final Narration narration;
@@ -340,7 +346,11 @@ class _TranscriptViewState extends State<TranscriptView> {
         ? SwipeToReply(onReply: () => reply(message), child: row)
         : row;
     return Padding(
-      key: focused ? widget.focusKey : ValueKey(message['id']),
+      key: focused
+          ? widget.focusKey
+          : ValueKey(
+              turn != null ? _TranscriptLayout.foldKey(turn) : message['id'],
+            ),
       padding: EdgeInsets.only(bottom: joinsNext ? 2 : gap),
       child: Spotlight(
         lit: focused && widget.highlighted != null,
@@ -349,30 +359,37 @@ class _TranscriptViewState extends State<TranscriptView> {
     );
   }
 
-  /// A finished turn's in-between messages behind one "Worked for" line.
+  /// A finished turn's in-between messages behind one "Worked for" line,
+  /// opening to a small chat of all of them.
   Widget _turn(_TranscriptLayout layout, TurnFold turn, {required bool open}) {
     final items = turn.items;
-    return FoldedCards(
-      key: ValueKey('turn:${widget.chat.thread}:${items.first['id']}'),
-      icon: Icons.check,
-      label: workedLabel(turn.elapsed),
+    final store = widget.store;
+    final chat = widget.chat;
+    final more =
+        !turn.whole && widget.preview == null && store.transcriptHasOlder;
+    return TurnFoldCard(
+      key: ValueKey('turn:${chat.thread}:${turn.turn}'),
+      fold: turn,
       open: open,
-      children: [
-        for (final (index, item) in items.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: MessageRow(
-              store: widget.store,
-              chat: widget.chat,
-              message: item,
-              index: layout.index,
-              showTime: false,
-              showName: false,
-              joinsPrevious: index > 0,
-              joinsNext: index < items.length - 1,
-            ),
-          ),
-      ],
+      onLoadStart: more
+          ? () => store.olderUntilTurnStart(chat, turn.turn)
+          : null,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final previous = index > 0 ? items[index - 1] : null;
+        final next = items.elementAtOrNull(index + 1);
+        final time = previous != null && showsTime(previous, item);
+        return MessageRow(
+          store: store,
+          chat: chat,
+          message: item,
+          index: layout.index,
+          showTime: time,
+          showName: false,
+          joinsPrevious: previous != null && !time,
+          joinsNext: next != null && !showsTime(item, next),
+        );
+      },
     );
   }
 }
