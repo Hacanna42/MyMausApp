@@ -348,8 +348,8 @@ String? attachmentProblem(List<({String kind, String name, int bytes})> items) {
   }
   if (items.fold(0, (sum, item) => sum + item.bytes) > maxTotalBytes) {
     return tr(
-      '첨부 파일을 합쳐 50MB까지 보낼 수 있어요.',
-      'Attachments can add up to 50 MB in total.',
+      '첨부 파일의 전체 용량은 50MB 이하여야 해요.',
+      'All attachments together must stay within 50 MB.',
     );
   }
   for (final item in items) {

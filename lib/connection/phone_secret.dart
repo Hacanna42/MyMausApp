@@ -72,9 +72,7 @@ Future<SecretEnvelope> sealSecret({
 }) async {
   final plain = utf8.encode(value);
   if (plain.isEmpty || plain.length > maxSecretBytes) {
-    throw FormatException(
-      tr('값은 4KB까지 입력할 수 있어요.', 'You can enter up to 4 KB.'),
-    );
+    throw FormatException(tr('4KB 이하로 입력해 주세요.', 'Enter up to 4 KB.'));
   }
   final keyId = await secretKeyId(recipient);
   final aad = secretContext(

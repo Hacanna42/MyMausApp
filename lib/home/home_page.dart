@@ -483,7 +483,10 @@ class _HomePageState extends State<HomePage> {
               leading: const Icon(Icons.create_new_folder_outlined),
               title: Text(tr('새 섹션', 'New section')),
               subtitle: Text(
-                tr('홈에서 봇을 묶어 보여 줘요.', 'Group bots together on home.'),
+                tr(
+                  '봇을 섹션으로 묶어 홈에 표시해요.',
+                  'Use sections to group bots on the home screen.',
+                ),
               ),
               onTap: () => Navigator.pop(sheet, 'section'),
             ),
@@ -978,7 +981,12 @@ class _HomePageState extends State<HomePage> {
           ListTile(
             dense: true,
             leading: const Icon(Icons.cloud_off_outlined),
-            title: Text(tr('저장된 대화를 보고 있어요.', "You're viewing saved chats.")),
+            title: Text(
+              tr(
+                '마지막으로 저장한 대화가 보여요.',
+                "Showing the last saved copy of your chats.",
+              ),
+            ),
           ),
         if (!empty && sections.isEmpty && query.isNotEmpty && _hits.isEmpty)
           Padding(
@@ -1956,7 +1964,7 @@ class _EmptyRoster extends StatelessWidget {
               ? tr('아직 봇이 없어요', 'No bots yet')
               : unavailable
               ? tr('컴퓨터에 연결할 수 없어요', "Your computer isn't reachable")
-              : tr('컴퓨터에서 목록을 받고 있어요', 'Getting the list from your computer'),
+              : tr('컴퓨터에서 목록을 불러오고 있어요', 'Loading the list from your computer'),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
@@ -1965,8 +1973,8 @@ class _EmptyRoster extends StatelessWidget {
               ? tr('새 봇을 만들어 대화를 시작해 보세요.', 'Create a bot to start chatting.')
               : unavailable
               ? tr(
-                  '컴퓨터와 OpenMausBot이 켜져 있는지 확인해 주세요.',
-                  'Check that your computer and OpenMausBot are on.',
+                  '컴퓨터가 켜져 있고 OpenMausBot이 실행 중인지 확인하세요.',
+                  'Check that your computer is on and OpenMausBot is running.',
                 )
               : tr(
                   '연결되면 비서 목록이 열려요.',

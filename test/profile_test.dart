@@ -692,7 +692,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Morning digest at 8:00'), findsOneWidget);
-      expect(find.text('어떤 연결된 앱의 도구도 허용되지 않았어요.'), findsOneWidget);
+      expect(find.text('연결된 앱에서 허용된 도구가 없어요.'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Searched the web'), 300);
       expect(find.text('오늘'), findsOneWidget);
       expect(find.text('실행함'), findsOneWidget);

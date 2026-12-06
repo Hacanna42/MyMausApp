@@ -135,7 +135,10 @@ class _AppCardState extends State<AppCard> {
       );
       if (doc['srcdoc'] is! String || object(doc['can']) == null) {
         throw FormatException(
-          tr('앱 문서가 완전하지 않아요.', "This app's content is incomplete."),
+          tr(
+            '이 앱을 여는 데 필요한 내용이 빠져 있어요.',
+            "Some content this app needs is missing.",
+          ),
         );
       }
       final template = await (_template ??= rootBundle.loadString(
@@ -474,7 +477,9 @@ class _AppCardState extends State<AppCard> {
                 style: Theme.of(sheet).textTheme.titleSmall,
               ),
               if (origins.isEmpty)
-                Text(tr('이 페이지 안에서만 동작해요.', 'It works only inside this page.')),
+                Text(
+                  tr('앱은 이 페이지에서만 실행돼요.', 'The app runs on this page only.'),
+                ),
               for (final origin in origins) Text(origin),
               if (_hasCapability('serverTools'))
                 Text(tr('서버 도구 사용 승인 요청', 'Asks before using server tools')),
@@ -488,8 +493,8 @@ class _AppCardState extends State<AppCard> {
             ),
             Text(
               tr(
-                '카메라, 마이크, 위치, 클립보드와 팝업은 사용할 수 없어요. 링크를 열기 전에 확인해요.',
-                "Camera, microphone, location, clipboard and pop-ups can't be used. You're asked before any link opens.",
+                '이 앱은 카메라, 마이크, 위치, 클립보드에 접근할 수 없고 팝업도 열 수 없어요. 링크를 열기 전에 먼저 물어봐요.',
+                "This app cannot use the camera, microphone, location, or clipboard, or open pop-ups. MyMausApp asks before opening a link.",
               ),
             ),
           ],

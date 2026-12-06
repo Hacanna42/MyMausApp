@@ -17,10 +17,10 @@ class DictationCopy {
   static String get start => tr('받아쓰기 시작', 'Start dictation');
   static String get stop => tr('받아쓰기 중지', 'Stop dictation');
   static String get failed =>
-      tr('말씀하신 내용을 받아쓰지 못했어요.', 'Couldn\'t catch what you said.');
+      tr('말한 내용을 받아쓰지 못했어요.', "Couldn't catch what you said.");
   static String get micDenied => tr(
-    '받아쓰기를 하려면 마이크 권한이 필요해요. 설정에서 MyMausApp의 마이크를 허용해 주세요.',
-    'Dictation needs the microphone. Allow the microphone for MyMausApp in Settings.',
+    '받아쓰기를 쓰려면 휴대폰 설정에서 MyMausApp의 마이크를 허용하세요.',
+    'To use dictation, allow microphone access for MyMausApp in your phone settings.',
   );
   static String get micFailed =>
       tr('마이크를 시작하지 못했어요.', "The microphone didn't start.");

@@ -19,8 +19,8 @@ import 'home_kit.dart';
 import 'roster.dart';
 
 String get _failed => tr(
-  '변경하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
-  "That didn't go through. Check the connection and try again.",
+  '변경 사항을 저장하지 못했어요. 연결을 확인하고 다시 시도하세요.',
+  "Couldn't save the change. Check your connection and try again.",
 );
 
 /// English count of bots: `1 bot`, `2 bots`.
@@ -136,7 +136,7 @@ Future<void> showStatusSheet(
           title: Text(linkLabel(state)),
           subtitle: Text(switch (state) {
             LinkState.connected => tr(
-              '실시간으로 컴퓨터와 연결되어 있어요.',
+              '컴퓨터와 실시간으로 연결 중이에요.',
               'Live connection to your computer.',
             ),
             LinkState.connecting => tr(
@@ -144,12 +144,12 @@ Future<void> showStatusSheet(
               'Connecting to your computer. One moment.',
             ),
             LinkState.offline => tr(
-              '컴퓨터에 닿지 않아요. 컴퓨터가 켜져 있고 같은 네트워크에 있는지 확인해 주세요.',
+              '컴퓨터에 연결할 수 없어요. 컴퓨터가 켜져 있고 같은 네트워크에 있는지 확인하세요.',
               "Can't reach your computer. Check that it's on and on the same network.",
             ),
             LinkState.revoked => tr(
-              '이 기기의 페어링이 해제됐어요. 컴퓨터에서 새 코드를 받아 다시 연결해 주세요.',
-              'This device was unpaired. Get a new code from your computer and connect again.',
+              '이 휴대폰의 페어링이 해제됐어요. 컴퓨터에서 새 코드를 받아 다시 연결하세요.',
+              'This phone was unpaired. Get a new code from your computer to reconnect.',
             ),
             LinkState.unverified => tr(
               '이 컴퓨터의 암호화 연결을 확인하지 못했어요. 컴퓨터에서 새 QR을 열어 주세요.',
@@ -170,7 +170,7 @@ Future<void> showStatusSheet(
                           ? 'Reconnecting in 1 second.'
                           : 'Reconnecting in $seconds seconds.',
                     )
-                  : tr('다시 연결을 시도하고 있어요.', 'Trying to reconnect.'),
+                  : tr('컴퓨터에 다시 연결하는 중이에요.', 'Reconnecting to your computer.'),
             ),
           ),
         if (path != null)
@@ -374,7 +374,7 @@ Future<void> showWalkiePicker(BuildContext context, Workspace store) async {
     notice(
       context,
       tr(
-        '컴퓨터에 연결한 뒤 눌러 말하기를 사용할 수 있어요.',
+        '눌러 말하기를 쓰려면 먼저 컴퓨터에 연결하세요.',
         'Connect to your computer to use push to talk.',
       ),
     );
@@ -579,8 +579,8 @@ Widget _updatesBody(
                       ),
                       Text(
                         tr(
-                          '답을 기다리거나 작업 중인 대화와 새 답장이 여기에 표시돼요.',
-                          'Chats waiting for you or working, and new replies, show up here.',
+                          '응답을 기다리는 대화와 진행 중인 작업, 새 답장을 여기서 볼 수 있어요.',
+                          'See chats that need a response, work in progress, and new replies here.',
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -686,8 +686,8 @@ Widget _updateSection(
                 ),
                 subtitle: Text(
                   tr(
-                    '이 대화에 새 소식이 오면 다시 보여요.',
-                    'It shows again when this chat has news.',
+                    '이 대화에 새 소식이 오면 목록에 다시 나타나요.',
+                    'This chat returns to the list when it has an update.',
                   ),
                 ),
                 trailing: TextButton(
@@ -974,8 +974,8 @@ class _RenameSectionSheetState extends State<_RenameSectionSheet> {
     if (_api == null || !identical(_api, widget.store.api)) {
       setState(
         () => _error = tr(
-          '현재 컴퓨터에서 섹션 이름 변경을 다시 열어 주세요.',
-          'Open rename section again for the current computer.',
+          '연결된 컴퓨터가 바뀌었어요. 섹션 이름 변경 화면을 다시 열어 주세요.',
+          'You switched computers. Open Rename section again.',
         ),
       );
       return;
@@ -1101,8 +1101,8 @@ class _ReorderPageState extends State<ReorderPage> {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
           child: Text(
             tr(
-              '손잡이를 길게 눌러 끌면 순서가 바뀌어요. 모든 기기에서 같은 순서로 보여요.',
-              'Long press a handle and drag to reorder. The order is the same on all your devices.',
+              '손잡이를 길게 눌러 끌면 순서를 바꿀 수 있어요. 다른 기기에도 같은 순서로 보여요.',
+              'Hold and drag a handle to reorder. Your devices share the same order.',
             ),
           ),
         ),
@@ -1181,8 +1181,8 @@ class _NewBotSheetState extends State<NewBotSheet> {
         creating = false;
         error = failure is ApiError && failure.status == 403
             ? tr(
-                '이 연결로는 봇을 만들 수 없어요. 컴퓨터에서 만들어 주세요.',
-                "This connection can't create bots. Create it on your computer.",
+                '현재 연결로는 봇을 만들 수 없어요. 컴퓨터의 OpenMausBot에서 만들어 주세요.',
+                "This connection can't create bots. Use OpenMausBot on your computer.",
               )
             : tr(
                 '봇을 만들지 못했어요. ${readable(failure)}',
@@ -1450,8 +1450,8 @@ class _NewSectionSheetState extends State<NewSectionSheet> {
     if (_api == null || !identical(_api, widget.store.api)) {
       setState(
         () => error = tr(
-          '현재 컴퓨터에서 섹션을 다시 열어 주세요.',
-          'Open the section again for the current computer.',
+          '연결된 컴퓨터에서 섹션을 다시 열어 주세요.',
+          "Reopen the section for the computer you're connected to now.",
         ),
       );
       return;
@@ -1520,8 +1520,8 @@ class _NewSectionSheetState extends State<NewSectionSheet> {
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 16),
             child: Text(
               tr(
-                '섹션은 홈에서 봇을 팀별로 묶어 보여 줘요.',
-                'Sections group your bots by team on home.',
+                '홈에서 같은 팀의 봇을 한곳에 모아 볼 수 있어요.',
+                'Group bots from the same team on the home screen.',
               ),
             ),
           ),
@@ -1536,8 +1536,8 @@ class _NewSectionSheetState extends State<NewSectionSheet> {
                 hintText: tr('예: 디자인', 'e.g. Design'),
                 helperText: _joins
                     ? tr(
-                        '이미 있는 섹션이에요. 고른 봇이 여기에 더해져요.',
-                        'This section already exists. The bots you choose are added to it.',
+                        '이미 있는 섹션이에요. 선택한 봇을 이 섹션에 추가해요.',
+                        'The section already exists. Selected bots will join it.',
                       )
                     : null,
               ),

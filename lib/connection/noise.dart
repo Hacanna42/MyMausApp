@@ -55,10 +55,7 @@ class RecordCipher {
   Uint8List _nonce() {
     if (_counter >= 0x100000000) {
       throw FormatException(
-        tr(
-          '암호화 연결을 다시 열어야 해요.',
-          'The encrypted connection needs to be reopened.',
-        ),
+        tr('암호화 연결을 다시 열어 주세요.', 'Reopen the encrypted connection.'),
       );
     }
     return (ByteData(12)..setUint64(4, _counter++)).buffer.asUint8List();

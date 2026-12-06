@@ -154,8 +154,8 @@ class _RoutineCalendarPageState extends State<RoutineCalendarPage> {
                   ? Center(
                       child: Text(
                         tr(
-                          keepWords('이 날은 예정된 루틴이 없어요.'),
-                          'No routines on this day.',
+                          keepWords('이날 예정된 루틴이 없어요.'),
+                          'No routines scheduled for this day.',
                         ),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),

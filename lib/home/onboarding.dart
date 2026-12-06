@@ -25,16 +25,16 @@ List<_Point> get _points => [
     Icons.notifications_active_outlined,
     tr('필요할 때 바로 답해요', 'Answer right when needed'),
     tr(
-      '승인이나 질문이 오면 휴대폰에서 바로 답할 수 있어요.',
-      'When an approval or question comes in, answer it right from your phone.',
+      '승인 요청이나 질문에 휴대폰에서 답할 수 있어요.',
+      'Reply to approval requests and questions from your phone.',
     ),
   ),
   _Point(
     Icons.lock_outline,
     tr('내 컴퓨터에만 연결돼요', 'Connects only to your computer'),
     tr(
-      '대화와 파일은 내 컴퓨터에 남고, 이 기기는 페어링한 컴퓨터와만 이야기해요.',
-      'Chats and files stay on your computer, and this device talks only to the computer you paired.',
+      '대화와 파일은 컴퓨터에 보관해요. 휴대폰은 페어링한 컴퓨터에만 연결해요.',
+      'Your computer stores chats and files. Your phone connects only to the computer you paired.',
     ),
   ),
 ];
@@ -84,8 +84,8 @@ class WelcomePage extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     tr(
-                      '내 컴퓨터의 OpenMausBot 봇들과 휴대폰에서 이어서 대화해요.',
-                      'Keep chatting with the OpenMausBot bots on your computer, from your phone.',
+                      '휴대폰에서 컴퓨터의 OpenMausBot 봇과 대화를 이어 가세요.',
+                      'Continue chatting on your phone with the OpenMausBot bots on your computer.',
                     ),
                     style: TextStyle(fontSize: 16, height: 1.45, color: muted),
                   ),
@@ -273,19 +273,19 @@ class PairingRecoveryView extends StatelessWidget {
       PairingLoadIssue.locked => (
         tr('기기 잠금을 해제해 주세요', 'Unlock your device'),
         tr(
-          '잠금 해제 뒤 저장된 연결을 다시 읽어요.',
-          'Saved connections are read again once it is unlocked.',
+          '휴대폰의 잠금을 풀면 저장된 연결을 다시 불러와요.',
+          'Unlock your phone to load your saved connections again.',
         ),
       ),
       PairingLoadIssue.unreadable => (
         tr('저장된 연결을 읽을 수 없어요', "Can't read saved connections"),
         tr(
-          '기기에서 읽을 수 있게 되면 저장된 연결을 다시 확인해 주세요.',
-          'Check your saved connections again once the device can read them.',
+          '잠시 뒤 저장된 연결을 다시 확인해 주세요.',
+          'Try checking your saved connections again in a moment.',
         ),
       ),
       PairingLoadIssue.missingCredential => (
-        tr('이 기기에 연결 인증 정보가 없어요', 'This device has no connection credentials'),
+        tr('이 휴대폰에 페어링 정보가 없어요', 'This phone has no pairing information'),
         tr(
           '컴퓨터에서 새 페어링 코드를 받아 다시 연결할 수 있어요.',
           'Get a new pairing code from your computer to connect again.',
@@ -294,16 +294,13 @@ class PairingRecoveryView extends StatelessWidget {
       PairingLoadIssue.invalidRecord => (
         tr('저장된 연결 정보에 문제가 있어요', 'Something is wrong with a saved connection'),
         tr(
-          '컴퓨터에서 새 페어링 코드를 받아 연결 정보를 다시 등록해 주세요.',
-          'Get a new pairing code from your computer to set up the connection again.',
+          '컴퓨터에서 새 페어링 코드를 받아 다시 연결하세요.',
+          'Get a new pairing code from your computer to reconnect.',
         ),
       ),
       PairingLoadIssue.chooseConnection => (
         tr('사용할 컴퓨터를 선택해 주세요', 'Choose a computer to use'),
-        tr(
-          '저장된 연결 목록에서 컴퓨터를 고를 수 있어요.',
-          'You can pick one from your saved connections.',
-        ),
+        tr('이미 연결해 둔 컴퓨터를 선택해 주세요.', "Pick a computer you've already paired."),
       ),
     };
     final retry =

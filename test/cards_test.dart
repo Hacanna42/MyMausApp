@@ -336,11 +336,11 @@ void main() {
       );
       expect(
         cardOutcome(permission(extra: {'answered': 'unavailable'}))!.text,
-        '요청이 이미 끝나서 실행되지 않았어요.',
+        '요청이 이미 끝나 실행을 건너뛰었어요.',
       );
       expect(
         cardOutcome(permission(extra: {'expired': true}))!.text,
-        contains('시간이 지나'),
+        contains('요청이 만료돼'),
       );
       expect(
         cardOutcome(permission(extra: {'answered': 'timeout'}))!.positive,
@@ -602,7 +602,7 @@ void main() {
         options(permission()),
         store: makeStore(connected: false),
       );
-      expect(find.text('컴퓨터와 다시 연결되면 답할 수 있어요.'), findsOneWidget);
+      expect(find.text('컴퓨터에 다시 연결하면 답할 수 있어요.'), findsOneWidget);
       final allow = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, '허용'),
       );
@@ -791,7 +791,7 @@ void main() {
             .onPressed,
         isNull,
       );
-      expect(find.text('전체 내용을 확인할 수 없어 거절만 할 수 있어요.'), findsOneWidget);
+      expect(find.text('요청 전체를 확인할 수 없어 거절만 할 수 있어요.'), findsOneWidget);
     });
 
     testWidgets('pending requests show their position', (tester) async {
@@ -835,7 +835,7 @@ void main() {
       expect(find.text('다시 시도'), findsOneWidget);
       expect(find.text('Denied'), findsOneWidget);
       await pumpCard(tester, connector('connected', extra: {'resumed': true}));
-      expect(find.text('Gmail에 연결했어요. 이어서 진행하고 있어요.'), findsOneWidget);
+      expect(find.text('Gmail에 연결했어요. 작업을 이어서 진행해요.'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
     });
 
@@ -874,7 +874,7 @@ void main() {
       expect(find.text('어디서 찾나요?'), findsOneWidget);
       expect(
         secretState({'provided': true, 'resumed': true}),
-        '안전하게 저장하고 이어서 진행하고 있어요.',
+        '입력값을 안전하게 저장했어요. 작업을 이어서 진행해요.',
       );
       expect(secretState({'superseded': true}), '새 요청으로 바뀌었어요.');
     });
@@ -932,7 +932,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(store.api.calls, hasLength(2));
         expect(store.api.calls.last.body, first.body);
-        expect(find.text('안전하게 저장하고 이어서 진행하고 있어요.'), findsOneWidget);
+        expect(find.text('입력값을 안전하게 저장했어요. 작업을 이어서 진행해요.'), findsOneWidget);
         expect(field, findsNothing);
 
         final next = {
@@ -1420,7 +1420,7 @@ void main() {
       final store = _ScreenStore(() async => throw const ApiError(404));
       await pumpCard(tester, {'id': 'old', 'kind': 'screen'}, store: store);
       await tester.pump();
-      expect(find.text('지난 화면이라 컴퓨터에 남아 있지 않아요.'), findsOneWidget);
+      expect(find.text('컴퓨터에 이전 화면이 남아 있지 않아요.'), findsOneWidget);
     });
 
     testWidgets('text and plain activity rows are left to the chat', (

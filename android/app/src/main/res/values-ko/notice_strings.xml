@@ -5,14 +5,14 @@
     <string name="channel_routine">MyMausApp 루틴 결과</string>
     <string name="channel_chat">MyMausApp 대화</string>
     <string name="channel_connection">MyMausApp 백그라운드 연결</string>
-    <string name="notice_sample">MyMausApp 작업 상태 샘플</string>
+    <string name="notice_sample">작업 상태 예시</string>
     <string name="notice_review">승인 요청 보기</string>
     <string name="notice_hidden">새 알림이 있어요.</string>
     <string name="notice_answer">답변</string>
     <string name="notice_answer_hint">답변 입력</string>
     <string name="notice_answer_sent">답변을 보냈어요</string>
-    <string name="notice_answer_failed">답변을 보내지 못했어요. 대화에서 확인해 주세요.</string>
-    <string name="connection_title">MyMausApp 연결 유지 중</string>
-    <string name="connection_text">컴퓨터의 답장과 요청을 받아요.</string>
+    <string name="notice_answer_failed">답변을 보내지 못했어요. 대화를 열어 확인하세요.</string>
+    <string name="connection_title">MyMausApp 백그라운드 연결 중</string>
+    <string name="connection_text">컴퓨터에서 오는 답장과 요청을 받고 있어요.</string>
     <string name="document_unreadable">PDF를 읽을 수 없어요.</string>
 </resources>

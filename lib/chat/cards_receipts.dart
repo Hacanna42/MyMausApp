@@ -403,8 +403,8 @@ class _ClaudeUpdateCardState extends State<ClaudeUpdateCard> {
           _Update.ask => [
             CardNote(
               tr(
-                '이 모델을 쓰려면 더 새로운 Claude Code가 필요해요. 대신 업데이트해 드릴 수 있어요.',
-                'Claude Code is too old for this model. You can update it here.',
+                '이 모델을 쓰려면 Claude Code를 업데이트하세요. 이 화면에서 업데이트할 수 있어요.',
+                'Update Claude Code here to use this model.',
               ),
             ),
             const SizedBox(height: 10),

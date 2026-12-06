@@ -117,13 +117,19 @@ class EncryptedSession {
         final ready = await next(const Duration(seconds: 10));
         if (ready is! String || ready.length > 512) {
           throw FormatException(
-            tr('중계 준비 응답을 읽지 못했어요.', "Couldn't read the relay's ready reply."),
+            tr(
+              '중계 서버가 준비됐다는 응답을 읽지 못했어요.',
+              "Couldn't read the relay's readiness response.",
+            ),
           );
         }
         final value = jsonDecode(ready);
         if (value is! Map || value['t'] != 'ready') {
           throw FormatException(
-            tr('중계 준비 응답이 올바르지 않아요.', "The relay's ready reply isn't valid."),
+            tr(
+              '중계 서버의 준비 상태 응답이 올바르지 않아요.',
+              "The relay returned an invalid readiness response.",
+            ),
           );
         }
       }
@@ -168,8 +174,8 @@ class EncryptedSession {
     if (closed || _streams.length >= 64 || _nextId > 0x7fffffff) {
       throw SocketException(
         tr(
-          '암호화 연결에서 새 요청을 열 수 없어요.',
-          "Can't open a new request on the encrypted connection.",
+          '암호화 연결로 새 요청을 보내지 못했어요.',
+          "Couldn't start a new request over the encrypted connection.",
         ),
       );
     }
@@ -214,8 +220,8 @@ class EncryptedSession {
       if (closed || _streams.length >= 64) {
         throw SocketException(
           tr(
-            '암호화 연결에서 새 요청을 열 수 없어요.',
-            "Can't open a new request on the encrypted connection.",
+            '암호화 연결로 새 요청을 보내지 못했어요.',
+            "Couldn't start a new request over the encrypted connection.",
           ),
         );
       }

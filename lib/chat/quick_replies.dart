@@ -133,8 +133,8 @@ class _QuickReplyEditorState extends State<_QuickReplyEditor> {
       context,
       title: tr('기본 빠른 답장으로 되돌릴까요?', 'Restore the default quick replies?'),
       body: tr(
-        '편집 목록이 기본 답장으로 바뀌어요. 저장을 눌러 적용할 수 있어요.',
-        'This list changes to the default replies. Tap Save to keep it.',
+        '편집 중인 목록을 기본 답장으로 되돌려요. 저장을 눌러야 적용돼요.',
+        'This restores the default replies in the editor. Tap Save to apply them.',
       ),
       action: tr('기본값으로 복원', 'Restore defaults'),
     );
@@ -275,7 +275,7 @@ class _QuickReplyEditorState extends State<_QuickReplyEditor> {
         ? Center(
             child: Text(
               tr(
-                '빠른 답장이 없어요. + 버튼으로 추가해 보세요.',
+                '아직 빠른 답장이 없어요. + 버튼을 눌러 추가하세요.',
                 'No quick replies yet. Tap + to add one.',
               ),
             ),

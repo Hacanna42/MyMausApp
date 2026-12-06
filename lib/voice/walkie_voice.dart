@@ -210,8 +210,8 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
   String get _botVoiceLine {
     if (_botVoice == false) {
       return tr(
-        '봇마다 다른 목소리를 켜면 고를 수 있어요.',
-        'Turn on a different voice for each bot to pick one.',
+        '봇별로 목소리를 고르려면 ‘봇마다 다른 목소리’를 켜 주세요.',
+        'Turn on a different voice for each bot to pick its voice.',
       );
     }
     if (_voices == null || _phoneVoices == null) {
@@ -224,7 +224,7 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
       );
     }
     if (!_canPick) {
-      return tr('고를 수 있는 목소리가 없어요.', 'There are no voices to pick.');
+      return tr('선택할 수 있는 목소리가 없어요.', 'No voices available.');
     }
     if (_status != _VoiceStatus.configured) {
       return tr('휴대폰의 기본 목소리', 'The phone\'s default voice');
@@ -370,16 +370,16 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
                 'Checking your computer.',
               ),
               _VoiceStatus.configured => tr(
-                '컴퓨터에 음성이 설정돼 있어요.',
-                'Your computer has a voice set up.',
+                '컴퓨터에 읽어 줄 목소리가 설정돼 있어요.',
+                'Your computer has a voice for reading replies.',
               ),
               _VoiceStatus.missing => tr(
-                '컴퓨터에 음성이 설정돼 있지 않아요. 휴대폰 목소리로 읽어요.',
-                'Your computer has no voice set up. Replies use the phone\'s voice.',
+                '컴퓨터에 설정한 목소리가 없어 휴대폰 목소리로 읽어요.',
+                "Replies use your phone's voice because your computer has no voice set up.",
               ),
               _VoiceStatus.unreachable => tr(
-                '컴퓨터에 연결할 수 없어요. 휴대폰 목소리로 읽어요.',
-                'Can\'t reach your computer. Replies use the phone\'s voice.',
+                '컴퓨터에 연결할 수 없어 휴대폰 목소리로 읽어요.',
+                "Replies use your phone's voice while the computer is unreachable.",
               ),
             }),
           ),
@@ -391,8 +391,8 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
             title: Text(tr('봇마다 다른 목소리', 'A different voice for each bot')),
             subtitle: Text(
               tr(
-                '끄면 컴퓨터의 기본 목소리를 사용해요.',
-                'When off, the computer\'s default voice is used.',
+                '끄면 컴퓨터의 기본 목소리로 읽어요.',
+                "Turn this off to use your computer's default voice.",
               ),
             ),
           ),
@@ -441,8 +441,8 @@ class _WalkieVoicePageState extends State<WalkieVoicePage> {
             Icons.hearing_outlined,
             tr('답을 다 읽으면 이어서 듣기', 'Listen again after the reply'),
             tr(
-              '전화하듯 이어서 말할 수 있어요. 한동안 조용하면 듣기를 멈춰요.',
-              'Keep talking like on a call. Listening stops after a quiet moment.',
+              '통화하듯 이어서 말하세요. 말소리가 한동안 들리지 않으면 듣기를 멈춰요.',
+              'Keep talking as you would on a call. The app stops listening after a quiet pause.',
             ),
           ),
           _option(
@@ -616,8 +616,8 @@ class _BotVoicePageState extends State<BotVoicePage> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
               tr(
-                '눌러 말하기에서 이 봇의 답을 읽을 목소리예요. 이 휴대폰에만 저장돼요.',
-                'The voice that reads this bot\'s replies in push to talk. Saved on this phone only.',
+                '눌러 말하기에서 이 봇의 답을 읽을 때 써요. 이 휴대폰에만 적용돼요.',
+                "This voice reads the bot's push-to-talk replies on this phone.",
               ),
               style: Theme.of(context).textTheme.bodySmall,
             ),

@@ -119,8 +119,8 @@ Future<void> configureHomeWidget(
       notice(
         context,
         tr(
-          '컴퓨터가 바뀌었어요. 위젯 설정을 다시 열어 주세요.',
-          'Your computer changed. Open the widget settings again.',
+          '연결된 컴퓨터가 바뀌었어요. 홈 위젯 설정을 다시 열어 주세요.',
+          'You switched computers. Open the home widget settings again.',
         ),
       );
       return;

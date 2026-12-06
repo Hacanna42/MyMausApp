@@ -602,8 +602,8 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
           notice(
             context,
             tr(
-              '대화 파일을 받았지만 공유 창을 열지 못했어요.',
-              "The chat file is ready, but the share sheet didn't open.",
+              '대화 파일을 받았어요. 공유 메뉴를 열지 못했어요.',
+              "The chat export downloaded. The share menu did not open.",
             ),
           );
         }
@@ -612,16 +612,16 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
       if (mounted && identical(target, chat)) {
         notice(context, switch (failure) {
           ApiError(status: 401 || 403) => tr(
-            '이 휴대폰에서는 대화를 내보낼 수 없어요. 컴퓨터에서 내보내 주세요.',
-            'You can export chats from your computer.',
+            '대화를 내보내려면 컴퓨터에서 OpenMausBot을 열어 주세요.',
+            'Open OpenMausBot on your computer to export the chat.',
           ),
           ApiError() => tr(
             '대화를 내보내지 못했어요. 다시 시도해 주세요.',
             "Couldn't export the chat. Please try again.",
           ),
           _ => tr(
-            '컴퓨터에 연결할 수 없어요. 컴퓨터와 OpenMausBot이 켜져 있는지 확인해 주세요.',
-            "Can't reach your computer. Check that it and OpenMausBot are on.",
+            '컴퓨터에 연결할 수 없어요. 컴퓨터가 켜져 있고 OpenMausBot이 실행 중인지 확인하세요.',
+            "Can't reach your computer. Check that it's on and OpenMausBot is running.",
           ),
         });
       }
@@ -725,7 +725,10 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
       final saved =
           identical(store.active, chat) && store.showingSavedChat && !loading;
       final warning = saved
-          ? tr('마지막으로 동기화한 대화예요.', 'This is the chat as it was last synced.')
+          ? tr(
+              '마지막으로 동기화한 대화를 보여요.',
+              'Showing the last synced copy of this chat.',
+            )
           : store.connectionWarning;
       return Scaffold(
         extendBodyBehindAppBar: true,

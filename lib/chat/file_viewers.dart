@@ -150,8 +150,8 @@ class _SourceText extends StatelessWidget {
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               tr(
-                '앞부분만 표시했어요. 전체 내용은 원본을 저장해 확인해 주세요.',
-                'Showing only the beginning. Save the original to see all of it.',
+                '파일의 앞부분만 보여요. 전체 내용을 보려면 원본을 저장하세요.',
+                'This preview shows the start of the file. Save the original to see the rest.',
               ),
             ),
           ),

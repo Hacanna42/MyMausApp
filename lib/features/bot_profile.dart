@@ -217,8 +217,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
               'This connection can\'t view the skill list.',
             ),
             missing: tr(
-              '이 컴퓨터의 OpenMausBot 버전은 휴대폰에 스킬 목록을 보내지 않아요.',
-              'This computer\'s OpenMausBot version doesn\'t send the skill list to phones.',
+              '이 버전의 OpenMausBot은 휴대폰에 스킬 목록을 표시하지 않아요.',
+              "This version of OpenMausBot doesn't show skills on your phone.",
             ),
           ),
         );
@@ -389,8 +389,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
             ? StateMessage(
                 icon: Icons.link_off,
                 text: tr(
-                  '컴퓨터가 바뀌었어요. 현재 컴퓨터에서 봇 프로필을 다시 열어 주세요.',
-                  'The computer changed. Open the bot profile again on the current computer.',
+                  '연결된 컴퓨터가 바뀌었어요. 봇 프로필을 다시 열어 주세요.',
+                  'You switched computers. Open the bot profile again.',
                 ),
               )
             : current == null
@@ -826,8 +826,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
       title: tr('지시사항', 'Instructions'),
       footer: soul == null
           ? tr(
-              '이 컴퓨터는 지시사항을 휴대폰에 보내지 않아요. 컴퓨터의 OpenMausBot에서 확인해 주세요.',
-              'This computer doesn\'t send instructions to phones. Check them in OpenMausBot on the computer.',
+              '지시사항을 보려면 컴퓨터의 OpenMausBot에서 봇 프로필을 열어 주세요.',
+              'Open the bot profile in OpenMausBot on your computer to view its instructions.',
             )
           : null,
       children: [
@@ -864,8 +864,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
     final selected = draft ?? saved;
     final busy = botBusy(current);
     final footer = tr(
-      '엔진 계정과 API 키는 컴퓨터에만 있어요. 생각 깊이를 자동으로 두면 엔진이 알아서 정해요.',
-      'Engine accounts and API keys stay on the computer. Leave thinking depth on Auto and the engine decides.',
+      '엔진 계정과 API 키는 컴퓨터에만 저장해요. 생각 깊이를 자동으로 설정하면 엔진이 정해요.',
+      'Engine accounts and API keys stay on your computer. Set thinking depth to Auto to let the engine choose.',
     );
     if (list == null) {
       return FormSection(
@@ -1018,8 +1018,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
     return FormSection(
       title: tr('작동 방식', 'How it works'),
       footer: tr(
-        '승인 방식, 일하는 곳, 작업 폴더는 컴퓨터의 OpenMausBot에서 바꿀 수 있어요.',
-        'Change approval, where it works, and the work folder in OpenMausBot on the computer.',
+        '컴퓨터의 OpenMausBot에서 승인 방식과 작업 환경, 작업 폴더를 바꿀 수 있어요.',
+        'Use OpenMausBot on your computer to change approvals, the work environment, and the work folder.',
       ),
       children: [
         ListTile(
@@ -1096,9 +1096,7 @@ class _BotProfilePageState extends State<BotProfilePage> {
                 )
               : NoteLine(skillsError!, icon: Icons.info_outline)
         else if (list.isEmpty)
-          NoteLine(
-            tr('이 봇에게 설치된 스킬이 없어요.', 'This bot has no skills installed.'),
-          )
+          NoteLine(tr('이 봇에 설치한 스킬이 없어요.', 'No skills installed for this bot.'))
         else
           for (final skill in list)
             ListTile(

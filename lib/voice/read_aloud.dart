@@ -470,8 +470,8 @@ class _ReadAloudVoiceTileState extends State<ReadAloudVoiceTile> {
     title: Text(tr('컴퓨터 목소리로 읽기', 'Read with the computer\'s voice')),
     subtitle: Text(
       tr(
-        '컴퓨터에 음성이 설정돼 있으면 봇의 목소리로 읽어 줘요. 아니면 휴대폰 음성을 써요.',
-        'If your computer has a voice set up, replies are read in the bot\'s voice. Otherwise the phone\'s voice is used.',
+        '컴퓨터에 봇 목소리가 설정돼 있으면 그 목소리로 읽어요. 설정이 없으면 휴대폰 목소리로 읽어요.',
+        "MyMausApp reads replies in the bot's voice if it's set up on your computer. Otherwise it uses your phone's voice.",
       ),
     ),
   );

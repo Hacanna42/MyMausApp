@@ -126,8 +126,8 @@ class _ActivityPageState extends State<ActivityPage> {
             "You can't see the bot overview over this connection.",
           ),
           missing: tr(
-            '이 컴퓨터의 OpenMausBot 버전은 봇 개요를 지원하지 않아요. 컴퓨터 앱을 업데이트해 주세요.',
-            "OpenMausBot on this computer doesn't support bot overviews. Update the app on the computer.",
+            '봇 개요를 보려면 컴퓨터의 OpenMausBot을 업데이트해 주세요.',
+            "Update OpenMausBot on your computer to see bot overviews.",
           ),
         );
 
@@ -223,11 +223,7 @@ class _ActivityPageState extends State<ActivityPage> {
       FormSection(
         title: tr('하는 일', "What it's for"),
         children: overview.does.isEmpty
-            ? [
-                NoteLine(
-                  tr('아직 예약했거나 익힌 일이 없어요.', 'No routines or memories yet.'),
-                ),
-              ]
+            ? [NoteLine(tr('아직 루틴이나 기억이 없어요.', 'No routines or memories yet.'))]
             : [
                 for (final line in overview.does)
                   NoteLine(line, icon: Icons.schedule),
@@ -245,15 +241,15 @@ class _ActivityPageState extends State<ActivityPage> {
         FormSection(
           title: tr('연결된 앱 도구', 'Connected app tools'),
           footer: tr(
-            '도구 허용은 컴퓨터의 OpenMausBot에서 정해요. 휴대폰에서는 볼 수만 있어요.',
-            'Tool access is set in OpenMausBot on the computer. On your phone you can only view it.',
+            '휴대폰에서 허용된 도구를 볼 수 있어요. 권한은 컴퓨터의 OpenMausBot에서 관리하세요.',
+            'View allowed tools here. Manage access in OpenMausBot on your computer.',
           ),
           children: grants.isEmpty
               ? [
                   NoteLine(
                     tr(
-                      '어떤 연결된 앱의 도구도 허용되지 않았어요.',
-                      'No connected app tools are allowed.',
+                      '연결된 앱에서 허용된 도구가 없어요.',
+                      'No tools from connected apps are allowed.',
                     ),
                   ),
                 ]

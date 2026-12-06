@@ -279,8 +279,8 @@ class _QuestionCardState extends State<QuestionCard> with CardAction {
         if (!widget.store.connected)
           CardNote(
             tr(
-              '컴퓨터와 다시 연결되면 답할 수 있어요.',
-              'You can answer once your computer is back online.',
+              '컴퓨터에 다시 연결하면 답할 수 있어요.',
+              'Reconnect to your computer to answer.',
             ),
             icon: Icons.cloud_off_outlined,
           ),

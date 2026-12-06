@@ -20,14 +20,14 @@ class CallCopy {
   static String get ending => tr('통화를 끝내고 있어요…', 'Ending the call…');
   static String get ended => tr('통화가 끝났어요.', 'Call ended.');
   static String get endedIdle => tr(
-    '한동안 말이 없어서 통화를 끝냈어요.',
-    'The call ended because no one spoke for a while.',
+    '한동안 말소리가 들리지 않아 통화를 끝냈어요.',
+    'The call ended after a period of silence.',
   );
   static String get endedExpired =>
       tr('통화 시간이 다 돼서 끝났어요.', 'The call reached its time limit.');
   static String get endedContent => tr(
-    '음성 공급자가 이 대화를 이어 갈 수 없다고 해서 끝났어요.',
-    'The call ended because the voice provider couldn\'t continue this conversation.',
+    '음성 서비스에서 대화를 이어 갈 수 없어 통화가 끝났어요.',
+    "The call ended because the voice service couldn't continue.",
   );
   static String get endedDeleted =>
       tr('대화가 지워져서 통화가 끝났어요.', 'The call ended because the chat was deleted.');
@@ -45,16 +45,16 @@ class CallCopy {
     'The audio didn\'t connect. Check your network and call again.',
   );
   static String get needsKey => tr(
-    '컴퓨터에 음성 통화 키가 없어요. 컴퓨터의 OpenMausBot 설정 → 음성 통화에서 키를 넣어 주세요.',
-    'Your computer has no voice call key. Add one on your computer in OpenMausBot settings → Voice call.',
+    '컴퓨터의 OpenMausBot 설정 → 음성 통화에서 API 키를 추가해 주세요.',
+    'Add a voice call API key in OpenMausBot on your computer, under Settings → Voice call.',
   );
   static String get micDenied => tr(
     '마이크 권한이 없어요. 휴대폰 설정에서 MyMausApp의 마이크를 허용해 주세요.',
     'MyMausApp can\'t use the microphone. Allow it in your phone settings.',
   );
   static String get relayed => tr(
-    '컴퓨터의 음성 통화 공급자(Fish Audio·Gemini·ElevenLabs)는 아직 MyMausApp에서 걸 수 없어요. OpenAI 또는 Azure로 바꾸면 걸 수 있어요.',
-    'MyMausApp can\'t call with your computer\'s voice provider (Fish Audio, Gemini, ElevenLabs) yet. Switch to OpenAI or Azure to call.',
+    'MyMausApp에서 통화하려면 컴퓨터의 음성 서비스를 OpenAI나 Azure로 바꿔 주세요. Fish Audio, Gemini, ElevenLabs 통화는 아직 지원하지 않아요.',
+    "Switch the voice provider on your computer to OpenAI or Azure to make calls in MyMausApp. Calls with Fish Audio, Gemini, and ElevenLabs aren't supported yet.",
   );
   static String get noOffer =>
       tr('휴대폰에서 통화를 준비하지 못했어요.', 'Couldn\'t set up the call on this phone.');

@@ -375,8 +375,8 @@ class _DataRowsPageState extends State<_DataRowsPage> {
                     return snapshot.connectionState == ConnectionState.done
                         ? Text(
                             tr(
-                              '차트를 불러오지 못했어요. 아래에서 데이터를 볼 수 있어요.',
-                              'Couldn\'t load the chart. You can see the data below.',
+                              '차트를 불러오지 못했어요. 데이터는 아래에서 확인할 수 있어요.',
+                              "Couldn't load the chart. The data is available below.",
                             ),
                           )
                         : const LinearProgressIndicator();

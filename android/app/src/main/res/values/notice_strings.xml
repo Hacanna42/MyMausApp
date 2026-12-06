@@ -5,14 +5,14 @@
     <string name="channel_routine">MyMausApp routine results</string>
     <string name="channel_chat">MyMausApp chats</string>
     <string name="channel_connection">MyMausApp background connection</string>
-    <string name="notice_sample">MyMausApp work status sample</string>
+    <string name="notice_sample">Sample work status</string>
     <string name="notice_review">Review request</string>
     <string name="notice_hidden">You have a new notification.</string>
     <string name="notice_answer">Reply</string>
     <string name="notice_answer_hint">Type a reply</string>
     <string name="notice_answer_sent">Reply sent</string>
-    <string name="notice_answer_failed">Couldn’t send your reply. Check the chat.</string>
-    <string name="connection_title">MyMausApp is staying connected</string>
-    <string name="connection_text">Getting replies and requests from your computer.</string>
+    <string name="notice_answer_failed">Reply not sent. Open the chat to check.</string>
+    <string name="connection_title">MyMausApp is connected in the background</string>
+    <string name="connection_text">Receiving replies and requests from your computer.</string>
     <string name="document_unreadable">Can’t read this PDF.</string>
 </resources>

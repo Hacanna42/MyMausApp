@@ -45,15 +45,15 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Scans the pairing QR code shown on your computer.</string>
+	<string>MyMausApp uses the camera to scan the pairing QR code on your computer.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connects to your computer on the same network.</string>
+	<string>MyMausApp uses the local network to connect to your computer.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Used for voice input and calls with your bots.</string>
+	<string>MyMausApp uses the microphone for dictation and voice calls.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Lets you pick a saved QR code or a photo to attach.</string>
+	<string>MyMausApp uses your photo library to pick a saved QR code or attach a photo.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Turns what you say into text in the message box.</string>
+	<string>MyMausApp uses speech recognition to type what you say in the chat box.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

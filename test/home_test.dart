@@ -1181,10 +1181,10 @@ void main() {
         await tester.pump();
 
         // A drop that may still recover keeps the calm loading state.
-        expect(find.text('컴퓨터에서 목록을 받고 있어요'), findsOneWidget);
+        expect(find.text('컴퓨터에서 목록을 불러오고 있어요'), findsOneWidget);
         await tester.pump(Workspace.linkGrace);
         expect(find.text('컴퓨터에 연결할 수 없어요'), findsOneWidget);
-        expect(find.text('컴퓨터에서 목록을 받고 있어요'), findsNothing);
+        expect(find.text('컴퓨터에서 목록을 불러오고 있어요'), findsNothing);
         await tester.tap(find.text('다시 연결'));
         await tester.pump();
         expect(store.retries, 1);
@@ -1708,7 +1708,7 @@ void main() {
       await tester.pump();
       expect(find.text('자동 재연결'), findsNothing);
       expect(find.text('다시 연결'), findsNothing);
-      expect(find.text('실시간으로 컴퓨터와 연결되어 있어요.'), findsOneWidget);
+      expect(find.text('컴퓨터와 실시간으로 연결 중이에요.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -2185,7 +2185,7 @@ void main() {
       );
       await tester.tap(find.text('알림'));
       await tester.pumpAndSettle();
-      final note = find.text(keepWords('컴퓨터와 실시간 연결이 유지되는 동안 기기 알림을 받아요.'));
+      final note = find.text(keepWords('알림은 실시간 연결이나 개인 Firebase 푸시로 받아요.'));
       expect(note, findsOneWidget);
       expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
       // the note leads the tab instead of trailing the switches

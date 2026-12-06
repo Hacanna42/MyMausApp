@@ -50,7 +50,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('컴퓨터에서 이 휴대폰의 컴퓨터 접근을 허용해 주세요.'), findsOneWidget);
+        expect(find.text('컴퓨터에서 이 휴대폰에 접근 권한을 허용해 주세요.'), findsOneWidget);
         expect(find.textContaining('private server details'), findsNothing);
         await tester.tap(find.byTooltip('화면 새로고침'));
         await tester.pumpAndSettle();

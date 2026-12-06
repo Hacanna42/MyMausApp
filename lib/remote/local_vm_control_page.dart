@@ -65,8 +65,8 @@ class _LocalVmControlPageState extends State<LocalVmControlPage>
     _opening = Timer(const Duration(seconds: 50), () {
       _end(
         tr(
-          '$_place 화면 응답을 기다리다 연결을 종료했어요.',
-          "The $_place screen didn't respond, so the connection was closed.",
+          '$_place 화면이 응답하지 않아 연결을 닫았어요.',
+          "The $_place screen didn't respond, so MyMausApp closed the connection.",
         ),
       );
     });
@@ -105,8 +105,8 @@ class _LocalVmControlPageState extends State<LocalVmControlPage>
             'Allow this phone to control the computer.',
           ),
           ApiError(status: 409) => tr(
-            '이 대화에서 제어권을 가져올 수 없어요.',
-            "Control can't be taken from this chat.",
+            '이 대화에서는 컴퓨터를 조작할 수 없어요.',
+            "You can't control the computer from this chat.",
           ),
           _ => tr('$_place에 연결할 수 없어요.', "Can't connect to the $_place."),
         });

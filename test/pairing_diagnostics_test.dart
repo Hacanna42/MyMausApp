@@ -249,7 +249,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'mymaus.connections.v1': raw});
     await tester.pumpWidget(const MyMaus());
     await tester.pumpAndSettle();
-    expect(find.text('이 기기에 연결 인증 정보가 없어요'), findsOneWidget);
+    expect(find.text('이 휴대폰에 페어링 정보가 없어요'), findsOneWidget);
     expect(find.text('다시 페어링해 주세요'), findsNothing);
     await tester.tap(find.text('저장된 컴퓨터 선택'));
     await tester.pumpAndSettle();

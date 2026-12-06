@@ -162,8 +162,8 @@ class PairInvite {
       } else {
         throw FormatException(
           tr(
-            'OpenMausBot에서 생성한 연결 링크를 입력해 주세요.',
-            'Enter a connection link made by OpenMausBot.',
+            'OpenMausBot에서 만든 연결 링크를 입력하세요.',
+            'Enter the connection link from OpenMausBot.',
           ),
         );
       }
@@ -336,12 +336,12 @@ class ApiError implements Exception {
       'Your pairing has expired. Check the connection.',
     ),
     403 => tr(
-      '현재 연결에 이 기능을 사용할 권한이 없어요.',
-      "This connection doesn't have permission to use this.",
+      '이 휴대폰에 기능을 사용할 권한이 없어요.',
+      "This phone doesn't have permission to use that feature.",
     ),
     404 => tr(
-      '이 OpenMausBot 버전에서 해당 기능을 찾을 수 없어요.',
-      "This version of OpenMausBot doesn't have this feature.",
+      '이 버전의 OpenMausBot은 해당 기능을 지원하지 않아요.',
+      "This version of OpenMausBot doesn't support that feature.",
     ),
     409 => tr(
       '요청의 상태가 바뀌었어요. 대화를 새로고침해 주세요.',
@@ -641,7 +641,10 @@ class MausApi {
       caseSensitive: false,
     ).hasMatch(name)) {
       throw FormatException(
-        tr('사진 형식을 확인할 수 없어요.', "Can't tell what format this photo is."),
+        tr(
+          '사진의 파일 형식을 확인할 수 없어요.',
+          "Couldn't identify the photo's file format.",
+        ),
       );
     }
     final request = await _open('GET', '/api/attachments/${routeId(name)}');

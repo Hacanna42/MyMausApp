@@ -95,8 +95,8 @@ class DocumentPreviewPage extends StatelessWidget {
                     if (bytes.length > 512 * 1024)
                       Text(
                         tr(
-                          '앞부분만 표시했어요. 전체 내용은 원본을 저장해 확인해 주세요.',
-                          'Showing only the beginning. Save the original to see all of it.',
+                          '문서의 앞부분만 보여요. 전체 내용을 보려면 원본을 저장하세요.',
+                          'This preview shows the start of the document. Save the original to read the rest.',
                         ),
                       ),
                   ],

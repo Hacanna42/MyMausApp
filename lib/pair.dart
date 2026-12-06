@@ -73,8 +73,8 @@ class _PairPageState extends State<PairPage> {
       setState(() {
         if (values.isEmpty) {
           error = tr(
-            '사진에서 QR을 찾지 못했어요. QR이 선명한 사진을 골라 주세요.',
-            "Couldn't find a QR code in the photo. Choose a photo where the QR code is clear.",
+            '사진에서 QR 코드를 찾지 못했어요. 코드가 선명하게 나온 사진을 골라 주세요.',
+            "No QR code found. Pick a photo where the code is clear.",
           );
         } else if (values.length == 1) {
           _parse(values.single);
@@ -96,8 +96,8 @@ class _PairPageState extends State<PairPage> {
                     "Couldn't find an OpenMausBot pairing QR code in the photo.",
                   )
                 : tr(
-                    '페어링 QR이 여러 개 있어요. 하나만 들어 있는 사진을 골라 주세요.',
-                    'This photo has more than one pairing QR code. Choose a photo with just one.',
+                    'QR 코드가 하나만 나온 사진을 골라 주세요.',
+                    'Choose a photo with just one pairing QR code.',
                   );
           }
         }
@@ -181,8 +181,8 @@ class _PairPageState extends State<PairPage> {
                 if (invite.encrypted == null && invite.origin.scheme == 'http')
                   Text(
                     tr(
-                      '이 주소는 같은 네트워크나 테일넷을 통해 연결해요.',
-                      'This address connects over the same network or your tailnet.',
+                      '이 주소로 연결하려면 같은 네트워크나 테일넷에 있어야 해요.',
+                      'Join the same network or tailnet to connect to this address.',
                     ),
                   ),
                 if (editEncryptedAddress)

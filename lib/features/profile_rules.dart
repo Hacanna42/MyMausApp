@@ -109,8 +109,8 @@ String approvalDetail(String mode) => switch (mode) {
     'The engine\'s review approves safe actions and blocks risky ones.',
   ),
   'full' => tr(
-    '묻지 않고 모든 작업을 해요. 믿을 수 있는 봇에만 쓰세요.',
-    'Does everything without asking. Use only for bots you trust.',
+    '이 모드에서는 봇이 승인 요청 없이 작업해요. 신뢰하는 봇에만 켜 주세요.',
+    'In this mode the bot works without asking for approval. Enable it only for bots you trust.',
   ),
   'custom' => tr(
     '컴퓨터에서 정한 Codex 규칙을 따라요.',
@@ -143,31 +143,31 @@ String placeLine(
   String? backend,
 }) => switch (place) {
   'auto' => tr(
-    '작업에 따라 내장 브라우저, 이 컴퓨터의 개인 데스크톱, 또는 이 컴퓨터 화면 중 필요한 곳을 골라 써요.',
-    'Picks what each task needs: the built-in browser, a private desktop on this computer, or this computer\'s screen.',
+    '작업에 맞춰 내장 브라우저, 개인 데스크톱, 컴퓨터 화면 중 하나를 써요.',
+    'The bot picks the built-in browser, a private desktop, or your computer screen for each task.',
   ),
   'local' => tr(
     '이 컴퓨터의 화면, 마우스, 키보드를 직접 써요.',
     'Uses this computer\'s screen, mouse, and keyboard directly.',
   ),
   'browser' => tr(
-    '내장 브라우저에서만 일해요. 웹 페이지는 되지만 데스크톱 앱은 쓰지 않아요.',
-    'Works only in the built-in browser. Web pages work, desktop apps don\'t.',
+    '내장 브라우저에서 웹 작업을 할 수 있어요. 데스크톱 앱에는 접근할 수 없어요.',
+    "The bot can use websites in the built-in browser. It can't access desktop apps.",
   ),
   'vm' => tr(
-    '내 화면과 분리된, 이 기기 안의 개인 Linux 데스크톱을 써요.',
-    'Uses a private Linux desktop on this device, apart from your screen.',
+    '봇이 이 기기에서 내 화면과 분리된 Linux 데스크톱을 써요.',
+    'The bot uses a separate Linux desktop on this device.',
   ),
   'cloud' =>
     backend == 'vps'
         ? tr('SSH로 연결한 내 서버에서 일해요.', 'Works on your server over SSH.')
         : tr(
-            '$bot 전용 클라우드 컴퓨터에서 일해요. 필요할 때 켜져요.',
-            'Works on a cloud computer just for $bot. It turns on when needed.',
+            '$bot 전용 클라우드 컴퓨터를 써요. 작업에 필요할 때 켜져요.',
+            'A cloud computer reserved for $bot starts when a task needs it.',
           ),
   'off' => tr(
-    '$bot에게는 화면이 없어요. 대화와 화면이 필요 없는 일은 계속할 수 있어요.',
-    'No screen for $bot. It can still chat and do work that doesn\'t need one.',
+    '$bot에게 연결된 화면이 없어요. 대화나 화면이 필요 없는 작업은 할 수 있어요.',
+    "$bot has no screen. It can chat and run tasks that don't need one.",
   ),
   _ => tr(
     '컴퓨터의 OpenMausBot에서 정한 곳에서 일해요.',
@@ -320,8 +320,8 @@ bool canApplyModel({
 String? modelNote({required bool busy, required Engine? engine}) {
   if (busy) {
     return tr(
-      '봇이 작업을 마친 뒤에 모델을 바꿀 수 있어요. 먼저 작업을 멈춰 주세요.',
-      'You can change the model after the bot finishes. Stop the task first.',
+      '모델을 바꾸려면 진행 중인 작업이 끝나기를 기다리거나 작업을 멈춰 주세요.',
+      'Wait for the task to finish or stop it before changing models.',
     );
   }
   if (engine != null && !engine.available) {

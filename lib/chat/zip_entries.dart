@@ -35,7 +35,9 @@ Future<Uint8List> _read(RandomAccessFile file, int at, int length) async {
   await file.setPosition(at);
   final bytes = await file.read(length);
   if (bytes.length != length) {
-    throw FormatException(tr('압축 파일이 잘려 있어요.', 'This archive is cut short.'));
+    throw FormatException(
+      tr('압축 파일의 일부가 빠져 있어요.', 'Part of this archive is missing.'),
+    );
   }
   return bytes;
 }
@@ -78,7 +80,9 @@ Future<List<ZipEntry>> readZipEntries(File archive) async {
       }
     }
     if (start + size > length) {
-      throw FormatException(tr('압축 파일이 잘려 있어요.', 'This archive is cut short.'));
+      throw FormatException(
+        tr('압축 파일의 일부가 빠져 있어요.', 'Part of this archive is missing.'),
+      );
     }
     final directory = await _read(file, start, size);
     final data = ByteData.sublistView(directory);

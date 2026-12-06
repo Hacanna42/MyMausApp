@@ -541,8 +541,8 @@ class _AttachmentViewState extends State<AttachmentView> {
     if (!mounted) return;
     setState(
       () => status = tr(
-        '열 수 있는 앱이 없어 공유 화면을 열었어요.',
-        'No app can open this, so the share sheet opened.',
+        '이 파일을 열 수 있는 앱이 없어 공유 메뉴를 열었어요.',
+        'No installed app can open this file. Choose an app from the share menu.',
       ),
     );
     await shareFileDownload(file);
@@ -890,8 +890,8 @@ class _ScreenShotState extends State<ScreenShot> {
         // The computer keeps only the latest few screens.
         return CardNote(
           tr(
-            '지난 화면이라 컴퓨터에 남아 있지 않아요.',
-            'This is an older screen, so your computer no longer has it.',
+            '컴퓨터에 이전 화면이 남아 있지 않아요.',
+            'Your computer no longer has this earlier screen.',
           ),
           icon: Icons.image_not_supported_outlined,
         );

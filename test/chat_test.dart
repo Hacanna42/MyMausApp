@@ -1025,7 +1025,7 @@ https://example.org/article#heading
             .onPressed,
         isNotNull,
       );
-      expect(find.text('답변을 마치지 못했어요.'), findsOneWidget);
+      expect(find.text('답변이 도중에 끊겼어요.'), findsOneWidget);
       store.working = true;
       store.changed();
       await tester.pump();
@@ -2052,7 +2052,7 @@ https://example.org/article#heading
     );
     final line = find.byType(LinearProgressIndicator);
     final skeleton = find.byType(TranscriptSkeleton);
-    final synced = find.text('마지막으로 동기화한 대화예요.');
+    final synced = find.text('마지막으로 동기화한 대화를 보여요.');
     Future<_SlowWorkspace> open(
       List<Json> history, {
       Json? homeLast,
@@ -2261,7 +2261,7 @@ https://example.org/article#heading
     await tester.tap(find.text('JSON으로 공유'));
     await tester.pumpAndSettle();
     expect(store.formats, ['json']);
-    expect(find.textContaining('컴퓨터에서 내보내 주세요'), findsOneWidget);
+    expect(find.textContaining('컴퓨터에서 OpenMausBot을 열어 주세요'), findsOneWidget);
   });
 
   testWidgets('model controls react when a turn starts in an open picker', (

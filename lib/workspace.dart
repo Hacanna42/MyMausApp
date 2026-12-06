@@ -269,8 +269,8 @@ class Workspace extends ChangeNotifier {
         pairingIssue == PairingLoadIssue.unreadable) {
       throw FormatException(
         tr(
-          '저장된 연결을 먼저 읽을 수 있어야 페어링을 저장할 수 있어요.',
-          'Your saved connections need to be readable before a new pairing can be saved.',
+          '저장된 연결을 읽지 못했어요. 이 연결을 저장하려면 먼저 저장된 연결을 불러와야 해요.',
+          "Couldn't read your saved connections. Load them first to save a new pairing.",
         ),
       );
     }
@@ -609,7 +609,7 @@ class Workspace extends ChangeNotifier {
           } else {
             if (!connected) {
               throw FormatException(
-                tr('실시간 연결을 다시 열어요.', 'Reopening the live connection.'),
+                tr('실시간 연결을 다시 여는 중이에요.', 'Reopening the live connection.'),
               );
             }
             if ((kind, current) case (
@@ -1238,8 +1238,8 @@ class Workspace extends ChangeNotifier {
           true) {
         throw FormatException(
           tr(
-            '이 컴퓨터의 OpenMausBot은 대기 중인 메시지를 취소할 수 없어요. 업데이트해 주세요.',
-            "OpenMausBot on this computer can't cancel queued messages. Please update it.",
+            '대기 중인 메시지를 취소하려면 컴퓨터의 OpenMausBot을 업데이트하세요.',
+            "Update OpenMausBot on your computer to cancel queued messages.",
           ),
         );
       }

@@ -211,8 +211,8 @@ class _LocalVmViewPageState extends State<LocalVmViewPage> {
       'The connection to your computer expired. Pair again.',
     ),
     ApiError(status: 403) => tr(
-      '컴퓨터에서 이 휴대폰의 컴퓨터 접근을 허용해 주세요.',
-      'On your computer, allow this phone to access it.',
+      '컴퓨터에서 이 휴대폰에 접근 권한을 허용해 주세요.',
+      'Allow computer access for this phone on your computer.',
     ),
     ApiError(status: 404) => tr(
       '대화나 ${widget.surface.label} 화면을 찾을 수 없어요.',

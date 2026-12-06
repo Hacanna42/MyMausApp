@@ -746,8 +746,8 @@ class ScheduleDraft {
         final every = everyMinutes;
         if (every == null || every < 5 || every > 1440) {
           return tr(
-            '반복 간격은 5분부터 1440분(24시간)까지 정할 수 있어요.',
-            'The interval can be 5 to 1440 minutes (24 hours).',
+            '반복 간격은 5분에서 1440분(24시간)까지 설정할 수 있어요.',
+            'Set a repeat interval from 5 minutes to 1440 minutes (24 hours).',
           );
         }
       case ScheduleKind.monthly || ScheduleKind.cron:
@@ -1055,16 +1055,16 @@ List<CalendarItem> calendarItems(
 /// Korean text for a failed routine request; older computers answer 403/404.
 String routineError(Object failure) => switch (failure) {
   ApiError(status: 400) => tr(
-    '컴퓨터가 입력값을 받아들이지 않았어요. 일정과 내용을 확인해 주세요.',
-    "The computer didn't accept this. Check the schedule and details.",
+    '컴퓨터가 이 설정을 받아들이지 않았어요. 루틴의 일정과 내용을 확인하세요.',
+    "The computer rejected these settings. Check the routine’s schedule and details.",
   ),
   ApiError(status: 403) => tr(
     '현재 연결에서는 루틴을 관리할 수 없어요.',
     "You can't manage routines over this connection.",
   ),
   ApiError(status: 404) => tr(
-    '루틴을 찾을 수 없어요. 이미 삭제됐거나 컴퓨터의 OpenMausBot 버전이 오래됐어요.',
-    "Can't find this routine. It may have been deleted, or OpenMausBot on the computer is out of date.",
+    '루틴을 찾을 수 없어요. 루틴이 삭제됐는지, 컴퓨터의 OpenMausBot이 최신인지 확인하세요.',
+    "Can't find the routine. Check whether it was deleted and whether OpenMausBot is up to date.",
   ),
   ApiError(status: 409) => tr(
     '루틴 상태가 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.',

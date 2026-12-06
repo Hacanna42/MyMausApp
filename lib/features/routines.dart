@@ -172,9 +172,9 @@ class _RoutinesPageState extends State<RoutinesPage> {
                   title: tr('아직 외부 연결이 없어요.', 'No webhooks yet.'),
                   body: tr(
                     keepWords(
-                      '다른 서비스가 주소로 알려 주면 봇이 바로 일을 시작해요. 연결은 컴퓨터에서 만들어요.',
+                      '다른 서비스에서 연결 주소를 호출하면 봇이 작업을 시작해요. 연결 주소는 컴퓨터에서 만드세요.',
                     ),
-                    'A bot starts as soon as another service calls its link. You set links up on the computer.',
+                    'The bot starts when another service calls the link. Set up the link on your computer.',
                   ),
                 )
               else
@@ -188,8 +188,8 @@ class _RoutinesPageState extends State<RoutinesPage> {
                 icon: Icons.history,
                 title: tr('아직 실행 기록이 없어요.', 'No runs yet.'),
                 body: tr(
-                  keepWords('루틴이 예약한 시간에 돌거나 지금 실행하면 결과가 여기에 남아요.'),
-                  'Each time a routine runs on schedule or by hand, it shows up here.',
+                  keepWords('예약한 루틴이나 직접 실행한 루틴의 결과를 여기서 볼 수 있어요.'),
+                  'See results from scheduled and manual runs here.',
                 ),
               ),
           ],

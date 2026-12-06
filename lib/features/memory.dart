@@ -100,12 +100,12 @@ class _TeamMemoryPageState extends State<TeamMemoryPage> {
         error = featureFailure(
           failure,
           forbidden: tr(
-            '이 연결에서는 팀 메모리를 볼 권한이 없어요. 컴퓨터의 OpenMausBot에서 이 휴대폰의 권한을 확인해 주세요.',
-            'This connection can\'t view team memory. Check this phone\'s permissions in OpenMausBot on the computer.',
+            '이 휴대폰에는 팀 메모리를 볼 권한이 없어요. 컴퓨터의 OpenMausBot에서 권한을 확인하세요.',
+            "This phone doesn't have permission to see team memory. Check its permissions in OpenMausBot on your computer.",
           ),
           missing: tr(
-            '이 컴퓨터의 OpenMausBot 버전은 팀 메모리를 지원하지 않아요. 컴퓨터 앱을 업데이트해 주세요.',
-            'This computer\'s OpenMausBot version doesn\'t support team memory. Update the app on the computer.',
+            '팀 메모리를 보려면 컴퓨터의 OpenMausBot을 업데이트해 주세요.',
+            'Update OpenMausBot on your computer to view team memory.',
           ),
         );
       });
@@ -149,8 +149,8 @@ class _TeamMemoryPageState extends State<TeamMemoryPage> {
           context,
           changed && method != 'POST'
               ? tr(
-                  '팀 메모리가 바뀌었어요. 다시 연 뒤 변경해 주세요.',
-                  'Team memory changed. Open it again, then make your change.',
+                  '팀 메모리가 바뀌었어요. 다시 열고 수정해 주세요.',
+                  'Team memory changed. Reopen it before editing.',
                 )
               : '$failed ${featureFailure(failure, forbidden: tr('이 연결에서는 팀 메모리를 바꿀 권한이 없어요.', 'This connection can\'t change team memory.'), missing: tr('이 항목을 찾을 수 없어요. 이미 지워졌을 수 있어요.', 'Can\'t find this item. It may already be deleted.'))}',
         );
@@ -173,7 +173,7 @@ class _TeamMemoryPageState extends State<TeamMemoryPage> {
     entry.id,
     'PATCH',
     _entryPath(entry),
-    tr('기억하지 못했어요.', 'Couldn\'t remember it.'),
+    tr('이 내용을 팀 메모리에 저장하지 못했어요.', "Couldn't save this to team memory."),
     body: {'accept': true},
     revision: entry.revision,
   );
@@ -287,8 +287,8 @@ class _TeamMemoryPageState extends State<TeamMemoryPage> {
                       padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                       child: Text(
                         tr(
-                          '여기 적힌 사람, 장소, 결정, 용어는 이 팀의 모든 봇이 함께 기억해요.',
-                          'Every bot on this team remembers the people, places, decisions, and terms here.',
+                          '여기에 저장한 사람, 장소, 결정, 용어는 팀의 모든 봇이 기억해요.',
+                          'Every bot on this team remembers the people, places, decisions, and terms you save here.',
                         ),
                         style: quiet,
                       ),
@@ -343,8 +343,8 @@ class _TeamMemoryPageState extends State<TeamMemoryPage> {
         StateMessage(
           icon: Icons.lightbulb_outline,
           text: tr(
-            '아직 팀이 함께 기억하는 내용이 없어요. 추가 버튼으로 사람이나 용어를 적어 보세요.',
-            'Your team doesn\'t remember anything yet. Tap Add to note a person or a term.',
+            '팀 메모리가 비어 있어요. 추가를 눌러 사람이나 용어를 기록하세요.',
+            'Team memory is empty. Tap Add to record a person or term.',
           ),
         ),
       ];

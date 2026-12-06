@@ -30,12 +30,12 @@ String connectorState(Json connector) {
   }
   return switch (field(connector, 'status')) {
     'authorizing' => tr(
-      '$label 로그인을 기다리고 있어요. 브라우저에서 마무리해 주세요.',
-      'Waiting for you to sign in to $label. Finish in your browser.',
+      '브라우저에서 $label 로그인을 마쳐 주세요.',
+      'Finish signing in to $label in the browser.',
     ),
     'connected' when flag(connector, 'resumed') => tr(
-      '$label에 연결했어요. 이어서 진행하고 있어요.',
-      'Connected to $label. Picking up where it left off.',
+      '$label에 연결했어요. 작업을 이어서 진행해요.',
+      'Connected to $label. The task is resuming.',
     ),
     'connected' => tr(
       '$label에 연결했어요. 계속하려면 메시지를 보내 주세요.',
@@ -158,8 +158,8 @@ class _ConnectorCardState extends State<ConnectorCard> with CardAction {
           if (!widget.store.connected)
             CardNote(
               tr(
-                '컴퓨터와 다시 연결되면 연결할 수 있어요.',
-                'You can connect once your computer is back online.',
+                '컴퓨터에 다시 연결한 뒤 앱을 연결하세요.',
+                'Reconnect to your computer to connect the app.',
               ),
               icon: Icons.cloud_off_outlined,
             ),
@@ -183,19 +183,19 @@ String secretState(Json secret, {bool phone = false}) {
   if (flag(secret, 'provided')) {
     return flag(secret, 'resumed')
         ? tr(
-            '안전하게 저장하고 이어서 진행하고 있어요.',
-            'Saved securely. Picking up where it left off.',
+            '입력값을 안전하게 저장했어요. 작업을 이어서 진행해요.',
+            'Saved securely. The task is resuming.',
           )
         : tr('안전하게 저장했어요.', 'Saved securely.');
   }
   return phone
       ? tr(
-          '입력한 값은 이 컴퓨터만 열 수 있게 암호화해서 보내요. 휴대폰에는 남지 않아요.',
-          "It's encrypted so only this computer can read it. Nothing is kept on your phone.",
+          '선택한 컴퓨터만 읽을 수 있게 입력값을 암호화해 보내요. 입력값은 휴대폰에 저장하지 않아요.',
+          "MyMausApp encrypts the value for your paired computer and keeps no copy on your phone.",
         )
       : tr(
-          '이 연결에서는 컴퓨터에서 입력해 주세요. 휴대폰에서 입력하려면 컴퓨터의 새 QR로 다시 연결해 주세요.',
-          'On this connection, enter it on your computer. To enter it here, reconnect with a new QR code from your computer.',
+          '지금은 컴퓨터에서 입력해 주세요. 휴대폰에서도 입력하려면 컴퓨터에 표시되는 새 QR 코드로 다시 페어링하세요.',
+          'Enter the value on your computer. To enter it on your phone, pair again with a new QR code from your computer.',
         );
 }
 
@@ -586,8 +586,8 @@ String signInState(Json signIn) {
     _SignInStatus.completed =>
       flag(signIn, 'resumed')
           ? tr(
-              '$site에 로그인했어요. 이어서 진행하고 있어요.',
-              'Signed in to $site. Picking up where it left off.',
+              '$site에 로그인했어요. 작업을 이어서 진행해요.',
+              'Signed in to $site. The task is resuming.',
             )
           : tr('$site에 로그인했어요.', "You're signed in to $site."),
   };

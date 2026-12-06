@@ -108,8 +108,8 @@ class RoutineBook extends ChangeNotifier {
                     "This connection doesn't have access to routines.",
                   )
                 : tr(
-                    '이 컴퓨터의 OpenMausBot 버전은 루틴을 지원하지 않아요. 컴퓨터 앱을 업데이트해 주세요.',
-                    "OpenMausBot on this computer doesn't support routines. Update the app on the computer.",
+                    '루틴을 쓰려면 컴퓨터의 OpenMausBot을 업데이트해 주세요.',
+                    "Update OpenMausBot on your computer to use routines.",
                   )
           : tr(
               '루틴을 불러오지 못했어요. ${routineError(failure)}',

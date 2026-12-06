@@ -655,8 +655,8 @@ class ComposerState extends State<Composer> {
                 if (sending && !store.connected) {
                   return _SendStatus(
                     text: tr(
-                      '연결을 기다리고 있어요. 다시 연결되면 바로 보낼게요.',
-                      "Waiting for the connection. It sends as soon as you're back.",
+                      '컴퓨터에 다시 연결되면 메시지를 보내요.',
+                      'The message will send when your computer reconnects.',
                     ),
                     waiting: true,
                   );
@@ -923,8 +923,8 @@ class _QueuedMessagesSheetState extends State<_QueuedMessagesSheet> {
                                       'Passed to the task in progress.',
                                     ),
                                     QueueDelivery.waiting => tr(
-                                      '현재 작업이 끝나면 대기 중인 메시지를 보내요.',
-                                      'Waiting messages send when the current task finishes.',
+                                      '현재 작업이 끝나면 대기열의 메시지를 보내요.',
+                                      'MyMausApp sends queued messages when the current task ends.',
                                     ),
                                     QueueDelivery.imagesWaiting => tr(
                                       '사진이 포함된 메시지는 현재 작업이 끝나면 보내요.',

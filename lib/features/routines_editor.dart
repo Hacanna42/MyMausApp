@@ -316,9 +316,9 @@ class _RoutineEditorState extends State<RoutineEditor> {
               : cloud != null && cloudReady(cloud!.$1, cloud!.$2, engine)
               ? tr(
                   keepWords(
-                    '봇의 모델이 클라우드 컴퓨터를 써서 실행해요. 실행할 때마다 클라우드 컴퓨터가 켜져요. 예약이 시작되려면 OpenMausBot이 켜져 있어야 해요.',
+                    '봇의 모델이 루틴을 실행할 때마다 클라우드 컴퓨터가 켜져요. 예약 시간에 실행하려면 OpenMausBot을 켜 두세요.',
                   ),
-                  "The bot's model runs it on a cloud computer, which turns on for each run. OpenMausBot needs to be on for scheduled runs to start.",
+                  "The cloud computer starts each time the bot runs the routine. Keep OpenMausBot running for scheduled runs to start.",
                 )
               : cloud == null
               ? tr(
@@ -327,9 +327,9 @@ class _RoutineEditorState extends State<RoutineEditor> {
                 )
               : tr(
                   keepWords(
-                    '클라우드 선택은 유지되지만, 컴퓨터에 클라우드 컴퓨터가 준비되고 이 봇의 모델이 컴퓨터를 쓸 수 있어야 실행돼요.',
+                    '실행 위치는 클라우드로 유지돼요. 루틴을 실행하려면 클라우드 컴퓨터를 준비하고, 봇에 컴퓨터를 쓸 수 있는 모델을 설정하세요.',
                   ),
-                  "Cloud stays selected, but it only runs once the computer has a cloud computer ready and this bot's model can use a computer.",
+                  "The routine keeps its cloud setting. To run it, set up a cloud computer and choose a model that can use it.",
                 ),
         ),
         _Heading(tr('일정', 'Schedule')),
@@ -356,9 +356,9 @@ class _RoutineEditorState extends State<RoutineEditor> {
           draft.kind == ScheduleKind.interval
               ? tr(
                   keepWords(
-                    '실행할 때마다 새로운 맥락으로 시작하고 결과는 한 대화에 모여요. 이전 실행이 아직 진행 중이면 다음 실행은 건너뛰어요.',
+                    '매번 새 대화 맥락으로 실행하고, 결과는 한 대화에 모아요. 아직 실행 중인 작업이 있으면 다음 차례를 건너뛰어요.',
                   ),
-                  'Each run starts fresh, and the results collect in one chat. If the last run is still going, the next one is skipped.',
+                  'Each run starts with fresh context, and results appear in one chat. If a run is still going, the next one is skipped.',
                 )
               : tr(
                   keepWords(
@@ -389,8 +389,8 @@ class _RoutineEditorState extends State<RoutineEditor> {
         ),
         _Footer(
           tr(
-            keepWords('선택 사항이에요. 멈춘 실행만 끝내고, 루틴이 얼마나 자주 시작하는지는 바꾸지 않아요.'),
-            "Optional. This only stops a run that goes too long; it doesn't change how often the routine starts.",
+            keepWords('실행 시간 한도는 선택 사항이에요. 한도를 넘긴 실행만 멈추며 반복 일정은 그대로예요.'),
+            "Optional. Stops a run that exceeds this limit and keeps the repeat schedule.",
           ),
         ),
       ],
@@ -533,8 +533,8 @@ class _RoutineEditorState extends State<RoutineEditor> {
               draft.original?['endsAt'] != null)
             _Footer(
               tr(
-                keepWords('컴퓨터에서 정한 요일·시간대·종료 날짜 제한은 그대로 유지돼요.'),
-                'Day, time window and end date limits set on the computer stay as they are.',
+                keepWords('요일, 실행 시간대, 종료 날짜 제한은 컴퓨터에서 정한 값으로 실행해요.'),
+                'The routine uses the day, time window, and end date limits set on your computer.',
               ),
             ),
         ];

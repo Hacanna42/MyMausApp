@@ -201,8 +201,8 @@ CardOutcome? cardOutcome(Json card) {
   if (flag(card, 'expired')) {
     return (
       text: tr(
-        '시간이 지나 더 이상 답할 수 없어요.',
-        'This expired and can no longer be answered.',
+        '요청이 만료돼 답할 수 없어요.',
+        'The request expired before you could answer.',
       ),
       positive: null,
     );
@@ -229,8 +229,8 @@ CardOutcome? cardOutcome(Json card) {
     case 'unavailable':
       return (
         text: tr(
-          '요청이 이미 끝나서 실행되지 않았어요.',
-          "The request had already ended, so it didn't run.",
+          '요청이 이미 끝나 실행을 건너뛰었어요.',
+          "The request ended before the action ran.",
         ),
         positive: null,
       );
@@ -530,8 +530,8 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
       if (reviewed == null) {
         throw FormatException(
           tr(
-            '전체 내용을 확인할 수 없어 허용할 수 없어요.',
-            "This can't be allowed because its full content couldn't be checked.",
+            '요청 전체를 확인할 수 없어 승인할 수 없어요.',
+            "Cannot approve because the full request is unavailable.",
           ),
         );
       }
@@ -721,8 +721,8 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
         if (pending && !widget.store.connected)
           CardNote(
             tr(
-              '컴퓨터와 다시 연결되면 답할 수 있어요.',
-              'You can answer once your computer is back online.',
+              '컴퓨터에 다시 연결하면 답할 수 있어요.',
+              'Reconnect to your computer to answer.',
             ),
             icon: Icons.cloud_off_outlined,
           ),
@@ -839,8 +839,8 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
           alwaysButton,
           Text(
             tr(
-              '이 도구는 다음부터 묻지 않고 허용해요.',
-              'From now on, this tool is allowed without asking.',
+              '같은 도구를 다시 쓸 때는 승인 없이 실행해요.',
+              'Future uses of this tool run without approval.',
             ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -887,8 +887,8 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
         CardNote(
           hash == null
               ? tr(
-                  '전체 내용을 확인할 수 없어 거절만 할 수 있어요.',
-                  "The full content couldn't be checked, so you can only deny this.",
+                  '요청 전체를 확인할 수 없어 거절만 할 수 있어요.',
+                  "You can only decline because the full request is unavailable.",
                 )
               : tr(
                   '전체 SKILL.md를 확인했어요 · SHA-256 ${hash.substring(0, 8)}',

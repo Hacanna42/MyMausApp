@@ -49,7 +49,7 @@ class TranscriptCards {
     }
     if (tool?['terminal'] == true ||
         field(tool, 'name')?.startsWith('error:') == true) {
-      return tr('답변을 마치지 못했어요.', "The reply couldn't finish.");
+      return tr('답변이 도중에 끊겼어요.', "The reply stopped before it finished.");
     }
     return null;
   }

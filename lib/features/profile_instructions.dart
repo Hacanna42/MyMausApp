@@ -175,8 +175,8 @@ class _InstructionsPageState extends State<InstructionsPage> {
           ? StateMessage(
               icon: Icons.link_off,
               text: tr(
-                '컴퓨터가 바뀌었어요. 현재 컴퓨터에서 봇 설정을 다시 열어 주세요.',
-                'The computer changed. Open the bot settings again on the current computer.',
+                '연결된 컴퓨터가 바뀌었어요. 봇 설정을 다시 열어 주세요.',
+                'You switched computers. Open the bot settings again.',
               ),
             )
           : SafeArea(
@@ -188,8 +188,8 @@ class _InstructionsPageState extends State<InstructionsPage> {
                   children: [
                     Text(
                       tr(
-                        '이 봇이 모든 대화에서 따르는 기본 지시예요. 성격, 말투, 하는 일, 지켜야 할 규칙을 적어 주세요.',
-                        'The standing instructions this bot follows in every chat. Describe its personality, tone, job, and rules to keep.',
+                        '이 봇이 모든 대화에서 따를 지시를 적으세요. 성격, 말투, 맡을 일과 지켜야 할 규칙을 넣을 수 있어요.',
+                        'Write the instructions the bot should follow in every chat. Include its role, tone, and any rules you want it to follow.',
                       ),
                       style: quiet,
                     ),

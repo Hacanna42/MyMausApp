@@ -89,8 +89,8 @@ class _SettingsPageState extends State<SettingsPage> {
               notice(
                 context,
                 tr(
-                  '기기 설정의 앱 목록에서 MyMausApp의 알림을 열어 주세요.',
-                  'Find MyMausApp in your phone\'s app list and turn on its notifications.',
+                  '휴대폰 설정의 앱 목록에서 MyMausApp을 찾아 알림을 켜 주세요.',
+                  'In your phone settings, find MyMausApp in the app list and allow notifications.',
                 ),
               );
             }
@@ -195,8 +195,8 @@ class _SettingsPageState extends State<SettingsPage> {
         count == 1 ? 'Remove 1 old computer?' : 'Remove $count old computers?',
       ),
       body: tr(
-        keepWords('30일 넘게 쓰지 않은 저장된 컴퓨터예요. 다시 쓰려면 컴퓨터에서 새 페어링 코드를 받아야 해요.'),
-        'These saved computers haven\'t been used for over 30 days. To use one again, get a new pairing code from the computer.',
+        keepWords('30일 넘게 사용하지 않은 연결이에요. 다시 연결하려면 컴퓨터에서 새 페어링 코드를 받아야 해요.'),
+        "These computers haven't been used in over 30 days. Get a new pairing code from a computer to reconnect to it.",
       ),
       action: tr('지우기', 'Remove'),
       destructive: true,
@@ -364,8 +364,8 @@ class _SettingsPageState extends State<SettingsPage> {
               secondary: const Icon(Icons.chat_bubble_outline_rounded),
               subtitle: Text(
                 tr(
-                  '내가 보낸 말풍선을 강조 색으로 보여요.',
-                  'Shows the bubbles you send in the accent color.',
+                  '내가 보낸 메시지에 강조 색을 적용해요.',
+                  'Use the accent color for your messages.',
                 ),
               ),
             ),
@@ -422,8 +422,8 @@ class _SettingsPageState extends State<SettingsPage> {
               secondary: const Icon(Icons.sync_rounded),
               subtitle: Text(
                 tr(
-                  '다른 앱을 쓰거나 화면을 꺼도 답장과 요청을 받아요. 안드로이드 알림에 연결 상태가 표시돼요.',
-                  'Get replies and requests even while you use other apps or the screen is off. The connection status shows in your Android notifications.',
+                  '다른 앱을 쓰거나 화면을 꺼도 답장과 요청을 받아요. 연결 상태는 Android 알림창에서 확인할 수 있어요.',
+                  "Get replies and requests with the screen off or while using other apps. Check the connection in Android's notification shade.",
                 ),
               ),
               value: settings.keepConnected,
@@ -490,8 +490,8 @@ class _SettingsPageState extends State<SettingsPage> {
               secondary: const Icon(Icons.timelapse_rounded),
               subtitle: Text(
                 tr(
-                  '대화별 작업 상태를 기기 알림에서 확인해요.',
-                  'See how each chat\'s work is going in your notifications.',
+                  '알림창에서 대화별 작업 상태를 볼 수 있어요.',
+                  "See each chat's progress in the notification shade.",
                 ),
               ),
             ),
@@ -836,7 +836,10 @@ class _ComputerDetailsPageState extends State<ComputerDetailsPage> {
     final name = await askText(
       context,
       title: tr('이름 바꾸기', 'Rename'),
-      message: tr('이 기기에서만 보이는 이름이에요.', 'This name only shows on this phone.'),
+      message: tr(
+        '이 이름은 이 휴대폰에서만 보여요.',
+        'This name appears on this phone only.',
+      ),
       initial: connection.name,
       hint: tr('예: 작업실 맥북', 'e.g. Studio MacBook'),
     );
@@ -849,8 +852,8 @@ class _ComputerDetailsPageState extends State<ComputerDetailsPage> {
       context,
       title: tr('주소 바꾸기', 'Change address'),
       message: tr(
-        '컴퓨터의 주소가 바뀌었을 때만 고쳐 주세요. 페어링 정보는 그대로 써요.',
-        'Only change this if your computer\'s address changed. Your pairing stays the same.',
+        '컴퓨터 주소가 바뀌면 여기서 수정하세요. 다시 페어링할 필요는 없어요.',
+        "If your computer's address changes, update it here. Your pairing stays in place.",
       ),
       initial: _address,
       hint: tr(
@@ -944,8 +947,8 @@ class _ComputerDetailsPageState extends State<ComputerDetailsPage> {
                 ),
                 subtitle: Text(
                   tr(
-                    '연결 경로는 컴퓨터가 제공해요.',
-                    'Your computer provides the connection path.',
+                    '컴퓨터에서 제공한 경로로 연결해요.',
+                    'MyMausApp uses the connection path from your computer.',
                   ),
                 ),
               )

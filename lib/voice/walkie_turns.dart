@@ -143,7 +143,7 @@ class WalkieAsk {
   static String get yesOrNo =>
       tr('네 또는 아니요로만 답해 주세요.', 'Please answer just yes or no.');
   static String get onScreen =>
-      tr('이건 화면에서 확인해 주세요.', 'Please check this one on the screen.');
+      tr('이 요청은 화면에서 확인해 주세요.', 'Check this request on the screen.');
   static String get severalQuestions => tr(
     '질문이 여러 개라 화면에서 답해 주세요.',
     'There are several questions, so please answer on the screen.',

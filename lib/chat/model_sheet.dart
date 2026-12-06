@@ -84,8 +84,8 @@ class _ModelPickerState extends State<_ModelPicker> {
         return Center(
           child: Text(
             tr(
-              '컴퓨터가 바뀌었어요. 모델 설정을 다시 열어 주세요.',
-              'Your computer changed. Open model settings again.',
+              '연결된 컴퓨터가 바뀌었어요. 모델 설정을 다시 열어 주세요.',
+              'You switched computers. Open model settings again.',
             ),
           ),
         );

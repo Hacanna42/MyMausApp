@@ -212,8 +212,8 @@ class EncryptedTransport {
           throw EncryptedIdentityError(
             credential.startsWith('omb_pair_')
                 ? tr(
-                    '이 QR을 사용할 수 없어요. 컴퓨터에서 새 QR을 열어 주세요.',
-                    "This QR can't be used. Open a new QR on your computer.",
+                    '이 QR 코드로는 연결할 수 없어요. 컴퓨터에서 새 QR 코드를 열어 주세요.',
+                    "This QR code doesn't work. Open a new one on your computer.",
                   )
                 : tr(
                     '컴퓨터에서 이 휴대폰의 연결을 확인할 수 없어요. 다시 페어링해 주세요.',
@@ -238,7 +238,7 @@ class EncryptedTransport {
     final retry = _relayRetry;
     if (retry != null && DateTime.now().isBefore(retry)) {
       throw FormatException(
-        tr('중계 연결을 잠시 뒤 다시 시도해요.', 'Trying the relay again in a moment.'),
+        tr('잠시 뒤 중계 서버에 다시 연결해요.', 'Reconnecting to the relay in a moment.'),
       );
     }
     for (final node in target.relays) {
@@ -253,8 +253,8 @@ class EncryptedTransport {
           _relayRetry = DateTime.now().add(const Duration(seconds: 30));
           throw FormatException(
             tr(
-              '중계가 바빠요. 잠시 뒤 다시 시도할게요.',
-              "The relay is busy. I'll try again in a moment.",
+              '중계 서버가 바빠요. 잠시 뒤 앱이 다시 연결을 시도해요.',
+              "The relay is busy. MyMausApp will retry in a moment.",
             ),
           );
         }
@@ -267,8 +267,8 @@ class EncryptedTransport {
     if (target.direct.isEmpty && target.relays.isEmpty) {
       throw FormatException(
         tr(
-          '이 QR에 사용할 수 있는 연결 주소가 없어요. 컴퓨터 주소를 직접 입력해 주세요.',
-          "This QR has no address to connect to. Enter your computer's address yourself.",
+          'QR 코드에 연결 주소가 빠져 있어요. 컴퓨터 주소를 직접 입력하세요.',
+          "The QR code has no connection address. Enter your computer's address.",
         ),
       );
     }
@@ -278,8 +278,8 @@ class EncryptedTransport {
         )) {
       throw FormatException(
         tr(
-          '테일스케일로 컴퓨터에 닿지 못했어요. 휴대폰의 테일스케일 연결을 확인하거나 컴퓨터의 테일스케일 IP를 입력해 주세요.',
-          "Couldn't reach your computer over Tailscale. Check Tailscale on your phone, or enter your computer's Tailscale IP.",
+          '테일스케일로 컴퓨터에 연결할 수 없어요. 휴대폰에서 테일스케일 연결을 확인하거나 컴퓨터의 테일스케일 IP를 입력하세요.',
+          "Can't reach your computer over Tailscale. Check Tailscale on your phone or enter your computer's Tailscale IP address.",
         ),
       );
     }

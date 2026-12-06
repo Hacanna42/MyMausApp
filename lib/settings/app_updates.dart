@@ -285,8 +285,8 @@ class AppUpdates extends ChangeNotifier {
         await part.delete();
         _fail(
           tr(
-            '받은 파일이 GitHub에 올라온 파일과 달라서 지웠어요.',
-            "The download didn't match the file on GitHub, so it was removed.",
+            '다운로드한 파일이 GitHub에 게시된 파일과 일치하지 않아 삭제했어요.',
+            "MyMausApp removed the download because it didn't match the file on GitHub.",
           ),
         );
         return;
@@ -512,8 +512,8 @@ class AutoUpdateTile extends StatelessWidget {
     secondary: const Icon(Icons.system_update_outlined),
     subtitle: Text(
       tr(
-        'GitHub에 새 버전이 올라오면 받아 두었다가, 앱을 잠시 떠나 있을 때 설치해요.',
-        'Downloads new versions from GitHub and installs them while you are away from the app.',
+        'GitHub에서 새 버전을 받아 두고, MyMausApp이 백그라운드에 있을 때 설치해요.',
+        'MyMausApp downloads updates from GitHub and installs them while the app is in the background.',
       ),
     ),
   );
@@ -576,20 +576,23 @@ class UpdateStatusTile extends StatelessWidget {
         tr('$version 설치하기', 'Install $version'),
         updates.needsYes
             ? tr(
-                'Android가 이번 한 번은 확인을 원해요. 눌러서 설치해요.',
-                'Android wants a yes this once. Tap to install.',
+                '이번 업데이트에는 Android의 설치 확인이 필요해요. 눌러서 설치를 시작하세요.',
+                'Android needs you to confirm this update. Tap to start installation.',
               )
             : updates.settings.autoUpdate
             ? tr(
-                '받아 두었어요. 앱을 잠시 떠나 있으면 알아서 설치해요.',
-                "It's downloaded and installs while you are away from the app.",
+                '업데이트를 받았어요. MyMausApp을 백그라운드로 보내면 설치해요.',
+                "The update is downloaded. Leave MyMausApp in the background to install it.",
               )
-            : tr('받아 두었어요.', "It's downloaded."),
+            : tr('업데이트를 받았어요.', "Update downloaded."),
         () => updates.install(),
       ),
       UpdateStage.installing => (
         tr('$version 설치 중', 'Installing $version'),
-        tr('Android가 물어보면 업데이트를 눌러 주세요.', 'If Android asks, tap Update.'),
+        tr(
+          'Android 설치 화면이 뜨면 ‘업데이트’를 눌러 주세요.',
+          'Tap Update if the Android installer opens.',
+        ),
         () => updates.install(),
       ),
       UpdateStage.failed => (

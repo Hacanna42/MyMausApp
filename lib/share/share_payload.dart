@@ -23,9 +23,9 @@ class ShareCopy {
   static String get chooseComputer => tr('컴퓨터 선택', 'Choose a computer');
   static String get destination => tr('보낼 곳', 'Send to');
   static String get chooseDestination =>
-      tr('봇 또는 그룹 선택', 'Pick a bot or group');
+      tr('비서 또는 그룹 선택', 'Choose a bot or group');
   static String get lastUsed => tr('최근 사용', 'Last used');
-  static String get bot => tr('봇', 'Bot');
+  static String get bot => tr('비서', 'Bot');
   static String get group => tr('그룹', 'Group');
   static String get content => tr('공유할 내용', "What you're sharing");
   static String get instruction => tr('함께 보낼 말 (선택)', 'Add a note (optional)');
@@ -37,7 +37,7 @@ class ShareCopy {
   static String get cancel => tr('취소', 'Cancel');
   static String get noDestinations => tr(
     '아직 보낼 수 있는 봇이나 그룹이 없어요. 컴퓨터에서 먼저 만들어 주세요.',
-    "You don't have a bot or group to send this to yet. Make one on your computer first.",
+    "No bots or groups to send to. Create one on your computer first.",
   );
   static String get notPaired => tr(
     '먼저 MyMausApp을 컴퓨터와 연결해 주세요.',
@@ -66,8 +66,8 @@ class ShareCopy {
     "Can't read $name. Save it to the Files app, then share it again.",
   );
   static String tooLarge(String name, int mb) => tr(
-    '$name 파일이 ${mb}MB보다 커서 보낼 수 없어요.',
-    "$name is larger than $mb MB, so it can't be sent.",
+    '$name 파일이 ${mb}MB를 초과해 보낼 수 없어요.',
+    "Can't send $name. It exceeds the $mb MB limit.",
   );
   static String ignored(int count) => tr(
     '지원하지 않는 항목 $count개는 빠졌어요.',

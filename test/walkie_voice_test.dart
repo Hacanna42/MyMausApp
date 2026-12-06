@@ -245,6 +245,6 @@ void main() {
       find.byKey(const Key('walkie-bot-voice')),
     );
     expect(tile.enabled, isFalse);
-    expect(find.text('고를 수 있는 목소리가 없어요.'), findsOneWidget);
+    expect(find.text('선택할 수 있는 목소리가 없어요.'), findsOneWidget);
   });
 }

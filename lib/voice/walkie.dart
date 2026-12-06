@@ -25,28 +25,28 @@ class WalkieCopy {
   WalkieCopy._();
   static String get button => tr('눌러 말하기', 'Push to talk');
   static String get hold => tr(
-    '한 번 누르고 말하면, 말을 마칠 때 알아서 보내요. 누른 채로 말해도 돼요.',
-    'Tap and talk: it sends when you finish. Or hold while you talk.',
+    '한 번 눌러 말하고 멈추면 자동으로 보내요. 버튼을 누른 채로 말할 수도 있어요.',
+    'Tap and speak. The message sends when you stop. You can also hold the button to talk.',
   );
   static String get holdReview => tr(
-    '한 번 누르거나 누른 채로 말하면, 받아쓴 내용을 확인한 뒤 보내요.',
-    'Tap or hold to talk, then check what was heard before it sends.',
+    '버튼을 누르거나 누른 채로 말하세요. 보내기 전에 받아쓴 내용을 확인할 수 있어요.',
+    'Tap or hold to speak, then review the transcript before sending.',
   );
   static String get tapToSend =>
       tr('다 말했으면 버튼을 눌러 바로 보내요.', 'Done? Tap the button to send now.');
   static String get idle => tr('버튼을 눌러 말해 주세요', 'Tap the button and talk');
   static String get listening => tr('듣고 있어요…', 'Listening…');
-  static String get review => tr('받아쓴 내용을 확인해 주세요', 'Check what was heard');
+  static String get review => tr('받아쓴 내용을 확인해 주세요', 'Review the transcript');
   static String get sending => tr('보내고 있어요…', 'Sending…');
   static String get waiting => tr('답을 기다리고 있어요…', 'Waiting for a reply…');
   static String get speaking => tr('답을 읽고 있어요', 'Reading the reply');
   static String get nothingHeard => tr(
-    '아무 말도 듣지 못했어요. 버튼을 누르고 말해 주세요.',
-    'Didn\'t hear anything. Tap the button and talk.',
+    '말소리가 들리지 않았어요. 버튼을 누르고 다시 말해 주세요.',
+    'No speech detected. Tap the button and try again.',
   );
   static String get quiet => tr(
-    '조용해서 듣기를 멈췄어요. 이어서 말하려면 버튼을 눌러 주세요.',
-    'It went quiet, so listening stopped. Tap the button to go on.',
+    '한동안 말소리가 없어 듣기를 멈췄어요. 이어서 말하려면 버튼을 누르세요.',
+    'Listening stopped after a pause. Tap the button to keep talking.',
   );
   static String get answerOnScreen =>
       tr('화면의 카드에서 답해 주세요.', 'Please answer on the card.');

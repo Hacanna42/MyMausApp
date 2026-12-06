@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "Scans the pairing QR code shown on your computer.";
-"NSLocalNetworkUsageDescription" = "Connects to your computer on the same network.";
-"NSMicrophoneUsageDescription" = "Used for voice input and calls with your bots.";
-"NSPhotoLibraryUsageDescription" = "Lets you pick a saved QR code or a photo to attach.";
-"NSSpeechRecognitionUsageDescription" = "Turns what you say into text in the message box.";
+"NSCameraUsageDescription" = "MyMausApp uses the camera to scan the pairing QR code on your computer.";
+"NSLocalNetworkUsageDescription" = "MyMausApp uses the local network to connect to your computer.";
+"NSMicrophoneUsageDescription" = "MyMausApp uses the microphone for dictation and voice calls.";
+"NSPhotoLibraryUsageDescription" = "MyMausApp uses your photo library to pick a saved QR code or attach a photo.";
+"NSSpeechRecognitionUsageDescription" = "MyMausApp uses speech recognition to type what you say in the chat box.";

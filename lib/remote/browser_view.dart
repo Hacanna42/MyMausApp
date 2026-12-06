@@ -44,12 +44,12 @@ String? takeClosedBrowserView(String botId) => _closedViews.remove(botId);
 /// What the person reads once a browser stream is refused for good.
 String browserFailureText(Object failure) => switch (failure) {
   ApiError(status: 403) => tr(
-    '컴퓨터에서 이 휴대폰의 브라우저 접근을 허용해 주세요.',
-    'On your computer, allow this phone to use the browser.',
+    '컴퓨터에서 이 휴대폰에 브라우저 접근을 허용해 주세요.',
+    'Allow browser access for this phone on your computer.',
   ),
   ApiError(status: 429) => tr(
-    '이 브라우저가 이미 다른 곳에서 열려 있어요. 컴퓨터의 브라우저 패널을 닫은 뒤 다시 연결해 주세요.',
-    'This browser is already open somewhere else. Close the browser panel on your computer, then reconnect.',
+    '브라우저가 다른 곳에서 이미 열려 있어요. 컴퓨터의 브라우저 패널을 닫고 다시 연결하세요.',
+    'The browser is open elsewhere. Close the browser panel on your computer and reconnect.',
   ),
   ApiError(:final status) => tr(
     '브라우저 연결이 멈췄어요. (HTTP $status)',
@@ -422,8 +422,8 @@ class _BrowserViewPageState extends State<BrowserViewPage>
         notice(
           context,
           tr(
-            '제어를 시작했어요. 화면을 확인하고 다시 눌러 주세요.',
-            "You're in control now. Check the screen, then tap again.",
+            '이제 브라우저를 조작할 수 있어요. 화면을 확인한 뒤 다시 눌러 주세요.',
+            "You can control the browser now. Check the screen and tap again.",
           ),
         );
       }

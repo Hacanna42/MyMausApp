@@ -149,7 +149,10 @@ void main() {
         ..notifyListeners();
       await tester.pump();
       expect(find.text('1.2.0 설치하기'), findsOneWidget);
-      expect(find.text('Android가 이번 한 번은 확인을 원해요. 눌러서 설치해요.'), findsOneWidget);
+      expect(
+        find.text('이번 업데이트에는 Android의 설치 확인이 필요해요. 눌러서 설치를 시작하세요.'),
+        findsOneWidget,
+      );
     });
   });
 }

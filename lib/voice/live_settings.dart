@@ -163,8 +163,8 @@ class _LiveSettingsPageState extends State<LiveSettingsPage> {
       notice(
         context,
         tr(
-          '컴퓨터가 바뀌었어요. 통화 설정을 다시 열어 주세요.',
-          'The computer changed. Open call settings again.',
+          '연결된 컴퓨터가 바뀌었어요. 통화 설정을 다시 열어 주세요.',
+          'You switched computers. Open call settings again.',
         ),
       );
       return;
@@ -225,8 +225,8 @@ class _LiveSettingsPageState extends State<LiveSettingsPage> {
               title: Text(tr('소리 출력', 'Sound output')),
               subtitle: Text(
                 tr(
-                  '이 휴대폰에 적용돼요. 연결된 헤드셋이 있으면 먼저 사용해요.',
-                  'Applies to this phone. A connected headset is used first.',
+                  '이 휴대폰에만 적용돼요. 헤드셋이 연결돼 있으면 헤드셋으로 들려요.',
+                  'Applies to this phone. Audio plays through your headset when one is connected.',
                 ),
               ),
               trailing: DropdownButton<CallOutput>(
@@ -306,8 +306,8 @@ class _LiveSettingsPageState extends State<LiveSettingsPage> {
                 ),
                 subtitle: Text(
                   tr(
-                    '끄면 통화 중 입력한 메시지와 그 답을 음성 공급자에게 보내지 않아요.',
-                    'When off, messages you type during a call and their replies aren\'t sent to the voice provider.',
+                    '끄면 통화 중에 입력한 메시지와 그 답변을 음성 서비스에 보내지 않아요.',
+                    'Turn this off to keep messages you type during the call and their replies from going to the voice provider.',
                   ),
                 ),
                 value: live['readTypedReplies'] == true,

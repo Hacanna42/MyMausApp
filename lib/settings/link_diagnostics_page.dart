@@ -56,8 +56,8 @@ class _LinkDiagnosticsPageState extends State<LinkDiagnosticsPage> {
                     )
                   : path == null
                   ? tr(
-                      '컴퓨터가 암호화 연결로 응답하는지 확인해요.',
-                      'Checks that your computer answers over the encrypted connection.',
+                      '컴퓨터가 암호화 연결로 응답하는지 검사해요.',
+                      'Check whether your computer responds over the encrypted connection.',
                     )
                   : tr('연결 확인 완료 · $path', 'Connection OK · $path');
               return ListView(

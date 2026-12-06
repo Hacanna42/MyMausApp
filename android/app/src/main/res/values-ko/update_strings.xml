@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="channel_updates">MyMausApp 업데이트</string>
-    <string name="update_confirm_title">MyMausApp 업데이트 준비 완료</string>
-    <string name="update_confirm_text">눌러서 %1$s 버전을 설치해요.</string>
+    <string name="update_confirm_title">MyMausApp 업데이트를 받았어요</string>
+    <string name="update_confirm_text">눌러서 %1$s 버전을 설치하세요.</string>
     <string name="update_done_title">MyMausApp 업데이트 완료</string>
-    <string name="update_done_text">%1$s 버전이에요. 눌러서 다시 열어요.</string>
+    <string name="update_done_text">%1$s 버전을 설치했어요. 누르면 MyMausApp이 열려요.</string>
 </resources>

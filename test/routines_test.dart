@@ -311,7 +311,7 @@ void main() {
       draft
         ..kind = ScheduleKind.interval
         ..everyMinutes = 3;
-      expect(draft.problem(now: now), contains('5분부터 1440분'));
+      expect(draft.problem(now: now), contains('5분에서 1440분'));
       draft
         ..kind = ScheduleKind.once
         ..onceAt = now.subtract(const Duration(minutes: 1));
@@ -960,7 +960,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('아직 실행 기록이 없어요.'), findsOneWidget);
     expect(
-      find.text(keepWords('루틴이 예약한 시간에 돌거나 지금 실행하면 결과가 여기에 남아요.')),
+      find.text(keepWords('예약한 루틴이나 직접 실행한 루틴의 결과를 여기서 볼 수 있어요.')),
       findsOneWidget,
     );
 

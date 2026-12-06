@@ -99,12 +99,12 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
         error = featureFailure(
           failure,
           forbidden: tr(
-            '이 연결에서는 연결된 앱을 볼 권한이 없어요. 컴퓨터의 OpenMausBot에서 이 휴대폰의 권한을 확인해 주세요.',
-            'This connection can\'t view connected apps. Check this phone\'s permissions in OpenMausBot on the computer.',
+            '이 휴대폰에는 연결된 앱을 볼 권한이 없어요. 컴퓨터의 OpenMausBot에서 권한을 확인하세요.',
+            "This phone doesn't have permission to see connected apps. Check its permissions in OpenMausBot on your computer.",
           ),
           missing: tr(
-            '이 컴퓨터의 OpenMausBot 버전은 휴대폰에서 연결된 앱을 보여 주지 않아요. 컴퓨터 앱을 업데이트해 주세요.',
-            'This computer\'s OpenMausBot version doesn\'t show connected apps on phones. Update the app on the computer.',
+            '휴대폰에서 연결된 앱을 보려면 컴퓨터의 OpenMausBot을 업데이트해 주세요.',
+            'Update OpenMausBot on your computer to see connected apps on your phone.',
           ),
         );
       });
@@ -159,8 +159,8 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
             'This connection can\'t connect apps.',
           ),
           missing: tr(
-            '이 컴퓨터에서는 이 앱을 연결할 수 없어요.',
-            'This app can\'t be connected on this computer.',
+            '현재 컴퓨터에서는 이 앱을 연결할 수 없어요.',
+            "You can't connect this app on the current computer.",
           ),
         );
         notice(
@@ -202,8 +202,8 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
                 ),
                 Text(
                   tr(
-                    '이름을 붙여 두면 봇이 어느 ${card.label} 계정을 쓸지 분명해져요.',
-                    'A name makes it clear which ${card.label} account the bot should use.',
+                    '봇이 쓸 ${card.label} 계정을 구분할 수 있도록 이름을 붙여 주세요.',
+                    'Name this ${card.label} account so the bot can tell it apart.',
                   ),
                   style: quiet,
                 ),
@@ -321,12 +321,12 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
             NoteLine(
               statuses == null
                   ? tr(
-                      '컴퓨터가 앱 계정 정보를 열지 못했어요. 연결 상태를 아직 알 수 없어요. 컴퓨터의 OpenMausBot을 확인해 주세요.',
-                      'The computer couldn\'t open its app account info, so connection status is unknown for now. Check OpenMausBot on the computer.',
+                      '컴퓨터에서 계정 정보를 읽지 못해 연결 상태를 알 수 없어요. 컴퓨터의 OpenMausBot을 확인하세요.',
+                      "Couldn't read the account details or check their status. Check OpenMausBot on your computer.",
                     )
                   : tr(
-                      '계정을 다시 확인하지 못했어요. 마지막으로 확인한 연결 상태를 보여 드려요.',
-                      'Couldn\'t check the accounts again. Showing the last known status.',
+                      '계정 상태를 새로 확인하지 못했어요. 마지막으로 확인한 상태예요.',
+                      "Couldn't refresh the accounts. Showing their last known status.",
                     ),
               icon: Icons.warning_amber_outlined,
             ),
@@ -341,8 +341,8 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
           children: [
             NoteLine(
               tr(
-                '컴퓨터의 OpenMausBot 설정에서 연결된 앱을 켜 주세요. 설정한 뒤 여기서 앱을 연결할 수 있어요.',
-                'Turn on connected apps in OpenMausBot settings on the computer. Then you can connect apps here.',
+                '여기서 앱을 연결하려면 컴퓨터의 OpenMausBot 설정에서 연결된 앱을 켜 주세요.',
+                'Turn on connected apps in OpenMausBot on your computer to connect them here.',
               ),
               icon: Icons.settings_outlined,
             ),
@@ -374,8 +374,8 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
                           )
                         : search.text.trim().isEmpty
                         ? tr(
-                            '아직 연결된 앱이 없어요. 아래에서 앱을 골라 연결해 보세요.',
-                            'No apps connected yet. Pick one below to connect it.',
+                            '연결된 앱이 없어요. 앱을 선택해 연결하세요.',
+                            'No apps connected yet. Choose an app to connect.',
                           )
                         : tr(
                             '검색과 일치하는 연결된 앱이 없어요.',
@@ -396,17 +396,17 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
         child: Text(
           [
             tr(
-              '앱 로그인은 브라우저에서 하고, 계정 정보는 컴퓨터에만 저장돼요.',
-              'You sign in to apps in the browser, and account info stays only on the computer.',
+              '브라우저에서 앱에 로그인하세요. 계정 정보는 컴퓨터에만 저장해요.',
+              'Sign in to apps in the browser. Account details stay on your computer.',
             ),
             if (catalog.mode == 'managed')
               tr(
-                'OpenMausBot이 관리하는 연결 서비스를 쓰고 있어요.',
-                'You\'re using the connection service run by OpenMausBot.',
+                '연결은 OpenMausBot이 운영하는 서비스를 통해 이루어져요.',
+                'OpenMausBot runs the service that connects these apps.',
               ),
             tr(
-              '봇별 접근과 연결 해제는 컴퓨터의 OpenMausBot에서 바꿀 수 있어요.',
-              'Change per-bot access or disconnect apps in OpenMausBot on the computer.',
+              '앱 연결을 해제하거나 봇별 접근 권한을 바꾸려면 컴퓨터의 OpenMausBot을 열어 주세요.',
+              'Use OpenMausBot on your computer to disconnect apps or change which bots can access them.',
             ),
           ].join(' '),
           style: quiet,
@@ -577,8 +577,8 @@ class _ConnectedAppsPageState extends State<ConnectedAppsPage>
           else if (accounts.isEmpty)
             Text(
               tr(
-                '이 컴퓨터는 계정 정보를 보내지 않아요.',
-                'This computer doesn\'t send account info.',
+                '컴퓨터가 이 계정 정보를 제공하지 않아요.',
+                "Your computer doesn't provide these account details.",
               ),
               style: quiet,
             )
