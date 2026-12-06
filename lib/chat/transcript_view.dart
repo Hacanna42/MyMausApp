@@ -136,6 +136,11 @@ class _TranscriptViewState extends State<TranscriptView> {
   Object? _anchor;
   (bool, String, String, bool)? _anchorScope;
 
+  (bool, String, String, Object?)? _liveScope;
+  Object _liveRun = Object();
+  String? _liveTurn;
+  bool _liveOpen = false;
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -157,16 +162,29 @@ class _TranscriptViewState extends State<TranscriptView> {
       );
     }
     final streaming = store.streaming[chat.thread] ?? '';
+    final working = layout.narration.working;
+    if (preview == null && !store.viewingSearch) {
+      final liveScope = (
+        chat.room,
+        chat.id,
+        chat.thread,
+        layout.narration.latestUserId,
+      );
+      if (_liveScope != liveScope ||
+          (_liveTurn != null && working != null && _liveTurn != working.turn)) {
+        _liveScope = liveScope;
+        _liveRun = Object();
+        _liveTurn = null;
+        _liveOpen = false;
+      }
+      _liveTurn ??= working?.turn;
+    }
     final waitingForReply =
         widget.busy && pendingRequest(rows.lastOrNull) == null;
     final live =
         !store.viewingSearch && (waitingForReply || streaming.isNotEmpty);
     final tail = live ? 1 : 0;
-    // A working bot's words, the reply included until it lands, are one
-    // line in the working bubble.
-    final status = widget.busy
-        ? statusLine(streaming) ?? layout.narration.latest
-        : null;
+    final reasoning = waitingForReply ? store.reasoning[chat.thread] : null;
     final hasOlder = preview == null && store.transcriptHasOlder;
     if (rows.isEmpty && !live && !hasOlder) return widget.empty;
     final cardSource = (store, chat, store.messages);
@@ -196,7 +214,8 @@ class _TranscriptViewState extends State<TranscriptView> {
 
     final list = NotificationListener<UserScrollNotification>(
       onNotification: (notification) {
-        if (widget.historyFailed &&
+        if (notification.depth == 0 &&
+            widget.historyFailed &&
             notification.direction == ScrollDirection.reverse &&
             notification.metrics.extentAfter <= _historyLookAhead) {
           widget.onRetryHistory();
@@ -220,8 +239,8 @@ class _TranscriptViewState extends State<TranscriptView> {
                     return Padding(
                       key: _tailKey,
                       padding: EdgeInsets.only(bottom: gap),
-                      child: widget.busy
-                          ? LiveTail(streaming: '', status: status)
+                      child: waitingForReply
+                          ? _workingTail(layout, working, reasoning, streaming)
                           : LiveTail(streaming: streaming),
                     );
                   }
@@ -335,13 +354,7 @@ class _TranscriptViewState extends State<TranscriptView> {
           )
         // Cards keep the full width of a phone and stop at the bubbles'
         // width on a wider pane, on the bots' side.
-        : Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: maxRowWidth),
-              child: SizedBox(width: double.infinity, child: card),
-            ),
-          );
+        : _cardWidth(card);
     final child = card == null && reply != null && message['id'] != null
         ? SwipeToReply(onReply: () => reply(message), child: row)
         : row;
@@ -359,37 +372,90 @@ class _TranscriptViewState extends State<TranscriptView> {
     );
   }
 
+  Widget _cardWidth(Widget child) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: maxRowWidth),
+      child: SizedBox(width: double.infinity, child: child),
+    ),
+  );
+
+  Widget _workingTail(
+    _TranscriptLayout layout,
+    TurnFold? turn,
+    String? reasoning,
+    String streaming,
+  ) {
+    final items = turn?.items ?? const <Json>[];
+    final liveText = [
+      if (reasoning != null && reasoning.trim().isNotEmpty) reasoning,
+      if (streaming.trim().isNotEmpty) streaming,
+    ];
+    if (items.isEmpty && liveText.isEmpty) return const LiveTail(streaming: '');
+
+    final status =
+        statusLine(streaming) ??
+        (reasoning != null && reasoning.trim().isNotEmpty
+            ? tr('생각 중이에요…', 'Thinking…')
+            : layout.narration.latest ?? tr('작업 중이에요…', 'Working…'));
+    final more =
+        turn != null &&
+        !turn.whole &&
+        widget.preview == null &&
+        widget.store.transcriptHasOlder;
+    return _cardWidth(
+      TurnFoldCard(
+        key: ObjectKey(_liveRun),
+        label: status,
+        itemCount: items.length + liveText.length,
+        working: true,
+        open: _liveOpen,
+        onExpansionChanged: (open) => _liveOpen = open,
+        onLoadStart: more
+            ? () => widget.store.olderUntilTurnStart(widget.chat, turn.turn)
+            : null,
+        itemBuilder: (context, index) => index < items.length
+            ? _turnMessage(layout, items, index)
+            : LiveTail(streaming: liveText[index - items.length]),
+      ),
+    );
+  }
+
   /// A finished turn's in-between messages behind one "Worked for" line,
   /// opening to a small chat of all of them.
   Widget _turn(_TranscriptLayout layout, TurnFold turn, {required bool open}) {
-    final items = turn.items;
     final store = widget.store;
     final chat = widget.chat;
     final more =
         !turn.whole && widget.preview == null && store.transcriptHasOlder;
+    final wasLive = _liveTurn == turn.turn && !store.viewingSearch;
     return TurnFoldCard(
       key: ValueKey('turn:${chat.thread}:${turn.turn}'),
-      fold: turn,
-      open: open,
+      label: workedLabel(turn.elapsed),
+      itemCount: turn.items.length,
+      open: open || (wasLive && _liveOpen),
+      onExpansionChanged: wasLive ? (open) => _liveOpen = open : null,
       onLoadStart: more
           ? () => store.olderUntilTurnStart(chat, turn.turn)
           : null,
-      itemBuilder: (context, index) {
-        final item = items[index];
-        final previous = index > 0 ? items[index - 1] : null;
-        final next = items.elementAtOrNull(index + 1);
-        final time = previous != null && showsTime(previous, item);
-        return MessageRow(
-          store: store,
-          chat: chat,
-          message: item,
-          index: layout.index,
-          showTime: time,
-          showName: false,
-          joinsPrevious: previous != null && !time,
-          joinsNext: next != null && !showsTime(item, next),
-        );
-      },
+      itemBuilder: (context, index) => _turnMessage(layout, turn.items, index),
+    );
+  }
+
+  Widget _turnMessage(_TranscriptLayout layout, List<Json> items, int index) {
+    final item = items[index];
+    final previous = index > 0 ? items[index - 1] : null;
+    final next = items.elementAtOrNull(index + 1);
+    final time = previous != null && showsTime(previous, item);
+    return MessageRow(
+      store: widget.store,
+      chat: widget.chat,
+      message: item,
+      index: layout.index,
+      showTime: time,
+      showName: false,
+      joinsPrevious: previous != null && !time,
+      joinsNext: next != null && !showsTime(item, next),
     );
   }
 }

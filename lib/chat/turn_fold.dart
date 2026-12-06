@@ -4,23 +4,26 @@ import '../app_language.dart';
 import '../ui_common.dart';
 import 'cards_kit.dart' show CardChip;
 import 'message_row.dart' show TranscriptWidth;
-import 'narration.dart';
 
-/// A finished turn behind its "Worked for" line. Opened, everything the bot
+/// A turn behind a status line. Opened, everything the bot
 /// said along the way reads as a small chat of its own inside the chat:
 /// smaller text, its own frame and scroll, the first step at the top.
 class TurnFoldCard extends StatefulWidget {
   const TurnFoldCard({
     super.key,
-    required this.fold,
+    required this.label,
+    required this.itemCount,
     required this.itemBuilder,
     this.onLoadStart,
+    this.onExpansionChanged,
     this.open = false,
+    this.working = false,
   });
 
-  final TurnFold fold;
+  final String label;
+  final int itemCount;
 
-  /// One of [fold]'s messages, by its place in the turn.
+  /// One of the fold's messages, by its place in the turn.
   final Widget Function(BuildContext context, int index) itemBuilder;
 
   /// Fetches the part of the turn from before the oldest loaded message.
@@ -29,6 +32,8 @@ class TurnFoldCard extends StatefulWidget {
 
   /// Opens the fold, as when the chat jumps to one of its messages.
   final bool open;
+  final bool working;
+  final ValueChanged<bool>? onExpansionChanged;
 
   @override
   State<TurnFoldCard> createState() => _TurnFoldCardState();
@@ -56,6 +61,25 @@ class _TurnFoldCardState extends State<TurnFoldCard> {
     if (widget.open && !old.open && !_open) {
       _open = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
+    } else if (_open && old.onLoadStart == null && widget.onLoadStart != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
+    }
+    if (widget.working && _open && _scroll.hasClients) {
+      final position = _scroll.position;
+      if (position.extentAfter <= 1 && !position.isScrollingNotifier.value) {
+        final offset = position.pixels;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _open &&
+              _scroll.hasClients &&
+              _scroll.position == position &&
+              position.pixels == offset &&
+              !position.isScrollingNotifier.value &&
+              position.extentAfter > 0) {
+            position.jumpTo(position.maxScrollExtent);
+          }
+        });
+      }
     }
   }
 
@@ -67,6 +91,7 @@ class _TurnFoldCardState extends State<TurnFoldCard> {
 
   void _toggle() {
     setState(() => _open = !_open);
+    widget.onExpansionChanged?.call(_open);
     if (_open) _ask();
   }
 
@@ -96,8 +121,8 @@ class _TurnFoldCardState extends State<TurnFoldCard> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       CardChip(
-        icon: Icons.check,
-        label: workedLabel(widget.fold.elapsed),
+        icon: widget.working ? Icons.timelapse : Icons.check,
+        label: widget.label,
         open: _open,
         onTap: _toggle,
       ),
@@ -115,8 +140,7 @@ class _TurnFoldCardState extends State<TurnFoldCard> {
     final scheme = theme.colorScheme;
     final media = MediaQuery.of(context);
     final frame = softSurface(context, strength: .03);
-    final items = widget.fold.items;
-    final earlier = !widget.fold.whole && widget.onLoadStart != null;
+    final earlier = widget.onLoadStart != null;
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 2),
       child: Container(
@@ -169,10 +193,10 @@ class _TurnFoldCardState extends State<TurnFoldCard> {
                           ),
                           onTap: _load,
                         ),
-                      for (var index = 0; index < items.length; index++)
+                      for (var index = 0; index < widget.itemCount; index++)
                         Padding(
                           padding: EdgeInsets.only(
-                            bottom: index < items.length - 1 ? 2 : 0,
+                            bottom: index < widget.itemCount - 1 ? 2 : 0,
                           ),
                           child: widget.itemBuilder(context, index),
                         ),

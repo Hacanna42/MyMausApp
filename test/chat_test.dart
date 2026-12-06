@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mymausbot/chat.dart';
 import 'package:mymausbot/chat/bot_exchanges.dart';
 import 'package:mymausbot/chat/cards_approval.dart' show OptionsCard;
+import 'package:mymausbot/chat/cards_kit.dart' show CardChip;
 import 'package:mymausbot/chat/composer.dart';
 import 'package:mymausbot/chat/link_preview.dart';
 import 'package:mymausbot/chat/message_row.dart';
@@ -1141,7 +1142,7 @@ https://example.org/article#heading
   });
 
   testWidgets(
-    'live chat shows a quiet waiting line and then the newest words',
+    'live reasoning can open before the first reply and updates in the fold',
     (tester) async {
       const chat = Conversation('a', 'thread', 'QA', room: false);
       final store = _QuietWorkspace([
@@ -1150,7 +1151,7 @@ https://example.org/article#heading
           'kind': 'activity',
           'tool': {'name': 'private live command'},
         },
-      ])..reasoning[chat.thread] = 'private reasoning';
+      ]);
       addTearDown(store.dispose);
       await tester.pumpWidget(
         MaterialApp(
@@ -1165,15 +1166,63 @@ https://example.org/article#heading
       await tester.pump();
       expect(find.text('작업 중이에요…'), findsOneWidget);
       expect(find.textContaining('private'), findsNothing);
-      expect(find.text('생각 과정 보기'), findsNothing);
 
-      // Words written while the bot still works are its status line.
-      store.streaming[chat.thread] = '실시간 답변';
-      store.changed();
+      void delta(String kind, String text) {
+        store.applyFrame({
+          'kind': 'runtime',
+          'event': {
+            'type': 'content.delta',
+            'threadId': chat.thread,
+            'streamKind': kind,
+            'delta': text,
+          },
+        });
+        store.changed();
+      }
+
+      delta('reasoning_text', '먼저 예시를 검토해요.');
       await tester.pump();
-      expect(find.text('실시간 답변'), findsOneWidget);
-      expect(find.text('작업 중이에요…'), findsNothing);
+      final thinking = find.text('생각 중이에요…');
+      expect(thinking, findsOneWidget);
+      expect(find.text('먼저 예시를 검토해요.', findRichText: true), findsNothing);
+
+      await tester.tap(thinking);
+      await tester.pumpAndSettle();
+      final fold = find.byType(TurnFoldCard);
+      Finder inside(String text) => find.descendant(
+        of: fold,
+        matching: find.text(text, findRichText: true),
+      );
+      expect(inside('먼저 예시를 검토해요.'), findsOneWidget);
+
+      delta('reasoning_text', ' 이어서 항목을 비교해요.');
+      await tester.pumpAndSettle();
+      expect(inside('먼저 예시를 검토해요. 이어서 항목을 비교해요.'), findsOneWidget);
+
+      // A streamed reply joins the open panel before it is saved as a reply.
+      delta('assistant_text', '실시간 답변');
+      await tester.pumpAndSettle();
+      expect(inside('실시간 답변'), findsNWidgets(2)); // Header and bubble.
       expect(find.textContaining('private'), findsNothing);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CardChip),
+          matching: find.text('실시간 답변'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(inside('실시간 답변'), findsOneWidget);
+      expect(inside('먼저 예시를 검토해요. 이어서 항목을 비교해요.'), findsNothing);
+
+      store.applyFrame({
+        'kind': 'runtime',
+        'event': {'type': 'turn.completed', 'threadId': chat.thread},
+      });
+      store.working = false;
+      store.changed();
+      await tester.pumpAndSettle();
+      expect(fold, findsNothing);
     },
   );
 
@@ -1213,6 +1262,16 @@ https://example.org/article#heading
     expect(find.text('Open settings.'), findsOneWidget);
     expect(find.textContaining('마이', findRichText: true), findsNothing);
 
+    await tester.tap(find.text('Open settings.'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(TurnFoldCard),
+        matching: find.textContaining('마이', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+
     // The answer settles the turn: the rest folds behind one line.
     store.messages = [
       ...store.messages,
@@ -1224,17 +1283,17 @@ https://example.org/article#heading
     expect(find.text('바꿨어요.', findRichText: true), findsOneWidget);
     expect(find.text('1분 4초 동안 작업했어요'), findsOneWidget);
     expect(
-      find.textContaining('Open settings', findRichText: true),
-      findsNothing,
-    );
-
-    await tester.tap(find.text('1분 4초 동안 작업했어요'));
-    await tester.pumpAndSettle();
-    expect(
       find.text('Tap "마이" in the bottom bar.', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('Open settings.', findRichText: true), findsOneWidget);
+
+    await tester.tap(find.text('1분 4초 동안 작업했어요'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Open settings', findRichText: true),
+      findsNothing,
+    );
   });
 
   testWidgets(

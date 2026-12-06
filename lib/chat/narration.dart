@@ -3,7 +3,7 @@ import '../protocol.dart';
 import 'cards_requests.dart' show signInPayload;
 import 'transcript.dart';
 
-/// A finished turn's in-between messages, folded behind one line. [whole]
+/// A turn's in-between messages, folded behind one line. [whole]
 /// is false while the turn began before the oldest loaded message, so
 /// earlier texts may still be on the computer.
 typedef TurnFold = ({String turn, List<Json> items, num elapsed, bool whole});
@@ -14,8 +14,8 @@ typedef TurnFold = ({String turn, List<Json> items, num elapsed, bool whole});
 /// The computer marks the last text of a settled turn `turnTerminal`. Every
 /// earlier text of that turn folds into the "Worked for" line in front of
 /// the answer. While the bot still works on the turn answering the latest
-/// message, those texts are left out and the newest becomes the working
-/// bubble's status line. A turn that ends without the mark (an older
+/// message, those texts sit in the working bubble's fold and the newest
+/// becomes its status line. A turn that ends without the mark (an older
 /// computer, a crash) is no longer busy, so its texts show as bubbles and
 /// nothing it said is lost.
 class Narration {
@@ -29,6 +29,7 @@ class Narration {
       if (message['role'] == 'user') {
         lastUserAt = _at(message);
         lastUser = index;
+        latestUserId = message['id'];
       }
       final turn = _turn(message);
       if (turn == null) continue;
@@ -65,6 +66,12 @@ class Narration {
     ];
     if (live.any((message) => message['turnTerminal'] == true)) return;
     hidden.addAll([for (final message in live) message['id']]);
+    working = (
+      turn: turn,
+      items: live,
+      elapsed: 0,
+      whole: whole.contains(turn),
+    );
     latest = statusLine(field(live.lastOrNull, 'text') ?? '');
   }
 
@@ -76,6 +83,9 @@ class Narration {
 
   /// Messages of the turn still being worked on, left out of the chat.
   final hidden = <Object?>{};
+
+  TurnFold? working;
+  Object? latestUserId;
 
   /// The newest of [hidden], as one line.
   String? latest;
