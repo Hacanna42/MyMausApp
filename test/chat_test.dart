@@ -185,6 +185,29 @@ class _QuietWorkspace extends Workspace {
   }
 }
 
+class _PhotoWorkspace extends _QuietWorkspace {
+  _PhotoWorkspace(super.history);
+
+  final ready = Completer<void>();
+
+  // A 90×200 PNG, shaped like a phone screenshot.
+  static final _photo = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAFoAAADICAAAAABNbamWAAAAWElEQVR4nO3MMQEAAAwCIOMb'
+    '2ww79kEA0jdRq9VqtVqtVqvVarVarVar1Wq1Wq1Wq9VqtVqtVqvVarVarVar1Wq1Wq1Wq9Vq'
+    'tVqtVqvVarVarVar1Wq1+moWrVysov8FsgAAAABJRU5ErkJggg==',
+  );
+
+  @override
+  Future<Download> download(
+    Conversation chat,
+    String messageId,
+    String path,
+  ) async {
+    await ready.future;
+    return Download(_photo, path, 'image/png');
+  }
+}
+
 /// Opens like the real workspace: the copy kept on the phone at once, the
 /// first page only once [page] completes.
 class _SlowWorkspace extends _QuietWorkspace {
@@ -1680,6 +1703,79 @@ https://example.org/article#heading
       lessThan(tester.getTopLeft(find.byType(TextField)).dy),
     );
   });
+
+  for (final count in [1, 3]) {
+    testWidgets('loading $count chat photos keeps the reading position', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const chat = Conversation('qa', 'qa-thread', 'QA', room: false);
+      final store = _PhotoWorkspace([
+        for (var i = 0; i < 45; i++)
+          {
+            ...(i.isOdd ? user('row $i', null, i) : bot('row $i', null, i)),
+            if (i == 39)
+              'attachments': [
+                for (var n = 0; n < count; n++)
+                  {'kind': 'image', 'path': 'photo-$n.png'},
+              ],
+          },
+      ]);
+      addTearDown(store.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatPage(store: store, chat: chat),
+        ),
+      );
+      await tester.pump();
+      final scroll = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+      const offset = 310.0;
+      final read = find.byWidgetPredicate(
+        (widget) => widget is MessageRow && widget.message['id'] == 'row 37',
+      );
+      final photoRow = find.byWidgetPredicate(
+        (widget) => widget is MessageRow && widget.message['id'] == 'row 39',
+      );
+      final photos = find.descendant(
+        of: photoRow,
+        matching: find.byType(RawImage),
+      );
+      bool photoIsReady() => photos.evaluate().any((element) {
+        final image = element.widget as RawImage;
+        // The gallery also measures the first photo to narrow its tiles.
+        return image.image != null &&
+            (count == 1 ||
+                (element.renderObject as RenderBox).size.width < 140);
+      });
+
+      for (var pass = 0; pass < 2; pass++) {
+        if (pass > 0) {
+          scroll.jumpTo(scroll.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+          expect(photoRow, findsNothing);
+        }
+        scroll.jumpTo(offset);
+        await tester.pump();
+        expect(read, findsOneWidget);
+        final top = tester.getTopLeft(read).dy;
+        if (!store.ready.isCompleted) store.ready.complete();
+        for (var frame = 0; frame < 100 && !photoIsReady(); frame++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        expect(photoIsReady(), isTrue);
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(read).dy, closeTo(top, 1));
+      }
+    });
+  }
 
   testWidgets('a chat still waiting on the person opens at the card', (
     tester,

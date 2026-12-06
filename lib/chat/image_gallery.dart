@@ -20,8 +20,7 @@ class GalleryImage {
 
 /// Several pictures in one message, side by side. The next one peeks in at
 /// the edge, and a counter and dots show there are more to swipe to. The
-/// tiles take the first picture's shape and show each picture whole, so a
-/// tall screenshot is never cut off.
+/// tiles narrow for a tall first picture and show each picture whole.
 class ImageStrip extends StatefulWidget {
   const ImageStrip({
     super.key,
@@ -97,23 +96,16 @@ class _ImageStripState extends State<ImageStrip> {
         final width = constraints.maxWidth;
         final widest = (width * .78).clamp(140.0, 320.0);
         final shape = _shape ?? 1;
-        // An upright picture gets a taller strip with narrower tiles; a wide
-        // one keeps the full tile width with the strip as tall as it needs.
-        final double tile, height;
-        if (shape < 1) {
-          height = 260;
-          tile = (height * shape).clamp(110.0, widest);
-        } else {
-          tile = widest;
-          height = (tile / shape).clamp(140.0, 260.0);
-        }
+        final tile = shape < 1
+            ? (photoPreviewHeight * shape).clamp(110.0, widest)
+            : widest;
         _extent = tile + gap;
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
               width: width,
-              height: height,
+              height: photoPreviewHeight,
               child: Stack(
                 children: [
                   ClipRRect(

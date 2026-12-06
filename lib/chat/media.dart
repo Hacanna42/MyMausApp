@@ -21,6 +21,9 @@ import 'image_gallery.dart';
 import 'transcript.dart';
 import 'transfer.dart';
 
+/// Reserve this height before photos load so the transcript stays in place.
+const photoPreviewHeight = 260.0;
+
 /// Hands bytes to the Android share sheet, where the person can open them
 /// in another app, save them, or send them on.
 Future<void> shareDownload(Download file) => SharePlus.instance.share(
@@ -801,45 +804,49 @@ class _AttachmentViewState extends State<AttachmentView> {
     if (!isImage) {
       return kind == FileKind.video ? _videoCard(context) : _fileCard(context);
     }
-    return FutureBuilder<Download>(
-      future: image,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return TextButton.icon(
-            onPressed: () => setState(_load),
-            icon: const Icon(Icons.broken_image_outlined),
-            label: Text(
-              tr('사진을 불러오지 못했어요. 다시 시도', "Couldn't load the photo. Try again"),
-            ),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: LinearProgressIndicator(),
-          );
-        }
-        final file = snapshot.data!;
-        return Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: GestureDetector(
-            onTap: () => _openImage(file),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260),
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: SizedBox(
+        width: double.infinity,
+        height: photoPreviewHeight,
+        child: FutureBuilder<Download>(
+          future: image,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: TextButton.icon(
+                  onPressed: () => setState(_load),
+                  icon: const Icon(Icons.broken_image_outlined),
+                  label: Text(
+                    tr(
+                      '사진을 불러오지 못했어요. 다시 시도',
+                      "Couldn't load the photo. Try again",
+                    ),
+                  ),
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: LinearProgressIndicator());
+            }
+            final file = snapshot.data!;
+            return GestureDetector(
+              onTap: () => _openImage(file),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Image.memory(
                   file.bytes,
                   fit: BoxFit.contain,
                   semanticLabel: name,
-                  errorBuilder: (_, _, _) =>
-                      Text(tr('사진을 표시할 수 없어요.', "Can't show this photo.")),
+                  errorBuilder: (_, _, _) => Center(
+                    child: Text(tr('사진을 표시할 수 없어요.', "Can't show this photo.")),
+                  ),
                 ),
               ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 }
