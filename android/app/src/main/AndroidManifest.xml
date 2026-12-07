@@ -136,7 +136,7 @@
             android:name=".ConnectionService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            android:stopWithTask="true">
+            android:stopWithTask="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Maintains the user-enabled connection to a paired computer so reply and approval notifications continue when the app is backgrounded." />

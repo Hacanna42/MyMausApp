@@ -430,8 +430,8 @@ class _SettingsPageState extends State<SettingsPage> {
               secondary: const Icon(Icons.sync_rounded),
               subtitle: Text(
                 tr(
-                  '다른 앱을 쓰거나 화면을 꺼도 답장과 요청을 받아요. 연결 상태는 Android 알림창에서 확인할 수 있어요.',
-                  "Get replies and requests with the screen off or while using other apps. Check the connection in Android's notification shade.",
+                  '최근 앱에서 이 앱을 닫거나 화면을 꺼도 답장과 요청을 받고 위젯을 갱신해요. 연결 상태는 Android 알림창에서 확인할 수 있어요.',
+                  "Get replies, requests, and widget updates with the screen off or after closing this app from Recents. Check the connection in Android's notification shade.",
                 ),
               ),
               value: settings.keepConnected,
