@@ -236,7 +236,7 @@ class MainActivity : FlutterActivity() {
             val noticeId = UUID.nameUUIDFromBytes(tag.toByteArray()).toString()
             fun addAnswer(label: String, choice: String? = null) {
                 val intent = Intent(context, NotificationAnswerReceiver::class.java).apply {
-                    action = NotificationAnswerReceiver.ACTION
+                    action = if (choice == null) NotificationAnswerReceiver.ACTION else NotificationAnswerReceiver.CHOOSE
                     val actionId = choice?.let { UUID.nameUUIDFromBytes(it.toByteArray()).toString() } ?: "reply"
                     this.data = Uri.Builder().scheme("mymaus-notice").authority("answer")
                         .appendPath(noticeId).appendPath(actionId).build()
@@ -257,7 +257,7 @@ class MainActivity : FlutterActivity() {
                     action.addRemoteInput(RemoteInput.Builder(NotificationAnswerReceiver.TEXT)
                         .setLabel(context.getString(R.string.notice_answer_hint)).build())
                 }
-                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(choice == null)
                 builder.addAction(action.build())
             }
             val choices = (reply["choices"] as? List<*>)?.filterIsInstance<String>()
@@ -372,8 +372,11 @@ class MainActivity : FlutterActivity() {
             val origin = target["origin"]
             val thread = target["thread"]
             val request = target["request"]
+            // Only the immutable single-choice PendingIntent uses CHOOSE. A
+            // watch can invoke it while locked without supplying a new answer.
+            val requiresUnlock = intent.action != NotificationAnswerReceiver.CHOOSE
             if (id == null || origin == null || request == null || thread == null ||
-                context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+                (requiresUnlock && context.getSystemService(KeyguardManager::class.java).isDeviceLocked)) {
                 done()
                 return
             }

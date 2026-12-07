@@ -12,9 +12,12 @@ class NotificationAnswerReceiver : BroadcastReceiver() {
             MainActivity.decideNotification(context.applicationContext, intent, pending::finish)
             return
         }
-        if (intent.action != ACTION) return
-        val answer = intent.getStringExtra(CHOICE)
-            ?: RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXT)?.toString()?.trim()
+        val answer = when (intent.action) {
+            CHOOSE -> intent.getStringExtra(CHOICE)
+            ACTION -> intent.getStringExtra(CHOICE)
+                ?: RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXT)?.toString()?.trim()
+            else -> return
+        }
         if (answer.isNullOrEmpty() || answer.length > 2000) return
         val pending = goAsync()
         MainActivity.answerNotification(context.applicationContext, intent, answer, pending::finish)
@@ -22,6 +25,7 @@ class NotificationAnswerReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION = "com.histalabs.mymausbot.ANSWER_NOTIFICATION"
+        const val CHOOSE = "com.histalabs.mymausbot.CHOOSE_NOTIFICATION_ANSWER"
         const val DECIDE = "com.histalabs.mymausbot.DECIDE_NOTIFICATION"
         const val TEXT = "mymaus.notification.answer"
         const val CHOICE = "choice"
