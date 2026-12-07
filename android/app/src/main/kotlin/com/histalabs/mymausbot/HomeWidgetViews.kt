@@ -37,7 +37,7 @@ internal class HomeWidgetViews(
         else -> context.resources.configuration.locales[0]
     }
     private val localized = context.createConfigurationContext(
-        Configuration(context.resources.configuration).apply { setLocale(locale) },
+        Configuration().also { it.setLocale(locale) },
     )
     private val palette = snapshot.optJSONObject("palette")
     private val dark = palette?.optBoolean("dark")
