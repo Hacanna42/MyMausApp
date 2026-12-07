@@ -35,6 +35,10 @@ Iterable<String> homeWidgetThreads(Json item) {
   }.where((id) => id.isNotEmpty && !hidden.contains(id));
 }
 
+bool _doingWork(Json item) =>
+    item['activity'] == 'working' ||
+    item['busy'] == true && item['activity'] != 'waiting-on-you';
+
 int _at(Json? row) => switch (row?['at']) {
   final num at => at.toInt(),
   _ => 0,
@@ -460,27 +464,44 @@ class HomeWidgetSync {
             waitingByBot.putIfAbsent(request.row.id, () => request);
           }
         }
+
+        Json rosterEntry(RosterRow row) {
+          final item = row.item;
+          final runningTask = objects(item['tasks'])
+              .where((task) => task['archivedAt'] == null && _doingWork(task))
+              .firstOrNull;
+          final running =
+              runningTask != null ||
+              item['activity'] == 'working' ||
+              !row.needsYou && _doingWork(item);
+          final runningThread = field(runningTask, 'threadId');
+          final request = running ? null : waitingByBot[row.id];
+          final status = running
+              ? 'working'
+              : row.needsYou
+              ? 'waiting'
+              : row.unread
+              ? 'unread'
+              : 'ready';
+          return {
+            ...person(item, row.name),
+            'status': status,
+            'target': target(
+              row.id,
+              request?.row.thread ??
+                  (homeWidgetThreads(item).contains(runningThread)
+                      ? runningThread
+                      : defaultThread(item)),
+              message: request?.message,
+            ),
+          };
+        }
+
         snapshot['roster'] = [
           for (final section in roster.sections(feed.sections))
             if (section.bots)
               for (final row in section.rows)
-                if (!row.room)
-                  {
-                    ...person(row.item, row.name),
-                    'status': row.needsYou
-                        ? 'waiting'
-                        : row.working
-                        ? 'working'
-                        : row.unread
-                        ? 'unread'
-                        : 'ready',
-                    'target': target(
-                      row.id,
-                      waitingByBot[row.id]?.row.thread ??
-                          defaultThread(row.item),
-                      message: waitingByBot[row.id]?.message,
-                    ),
-                  },
+                if (!row.room) rosterEntry(row),
         ];
       }
 

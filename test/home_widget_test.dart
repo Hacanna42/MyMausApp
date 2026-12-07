@@ -200,6 +200,41 @@ void main() {
     expect(snapshot['chats'].keys, ['chosen']);
     expect(snapshot['roster'][0]['target']['messageId'], 'latest');
 
+    void changeActivity(String activity) {
+      store.applyFrame({
+        'kind': 'bot',
+        'bot': {
+          'id': 'chosen',
+          'activity': 'waiting-on-you',
+          'busy': true,
+          'tasks': [
+            {
+              'threadId': 'test-thread',
+              'updatedAt': 10,
+              'title': 'Test build',
+              'activity': 'waiting-on-you',
+              'busy': true,
+            },
+            {'threadId': 'old-thread', 'updatedAt': 5, 'activity': activity},
+            {'threadId': 'archived', 'updatedAt': 50, 'archivedAt': 60},
+          ],
+        },
+      });
+      store.changed();
+    }
+
+    changeActivity('working');
+    await tester.pump(delay);
+    expect(snapshot['roster'][0]['status'], 'working');
+    expect(snapshot['roster'][0]['target']['thread'], 'old-thread');
+    expect(snapshot['roster'][0]['target'], isNot(contains('messageId')));
+    expect(snapshot['request']['target']['messageId'], 'latest');
+
+    changeActivity('idle');
+    await tester.pump(delay);
+    expect(snapshot['roster'][0]['status'], 'waiting');
+    expect(snapshot['roster'][0]['target']['messageId'], 'latest');
+
     frame(card('latest', 3, closed: true), kind: 'message.patch');
     await tester.pump(delay);
     expect(snapshot['request']['target']['messageId'], 'older');
