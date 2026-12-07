@@ -16,16 +16,22 @@ class NotificationAnswerReceiver : BroadcastReceiver() {
             CHOOSE -> intent.getStringExtra(CHOICE)
             ACTION -> intent.getStringExtra(CHOICE)
                 ?: RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXT)?.toString()?.trim()
+            WATCH_REPLY -> RemoteInput.getResultsFromIntent(intent)?.getCharSequence(TEXT)?.toString()
             else -> return
         }
         if (answer.isNullOrEmpty() || answer.length > 2000) return
         val pending = goAsync()
-        MainActivity.answerNotification(context.applicationContext, intent, answer, pending::finish)
+        if (intent.action == WATCH_REPLY) {
+            MainActivity.sendWatchInstruction(context.applicationContext, intent, answer, pending::finish)
+        } else {
+            MainActivity.answerNotification(context.applicationContext, intent, answer, pending::finish)
+        }
     }
 
     companion object {
         const val ACTION = "com.histalabs.mymausbot.ANSWER_NOTIFICATION"
         const val CHOOSE = "com.histalabs.mymausbot.CHOOSE_NOTIFICATION_ANSWER"
+        const val WATCH_REPLY = "com.histalabs.mymausbot.WATCH_NOTIFICATION_REPLY"
         const val DECIDE = "com.histalabs.mymausbot.DECIDE_NOTIFICATION"
         const val TEXT = "mymaus.notification.answer"
         const val CHOICE = "choice"

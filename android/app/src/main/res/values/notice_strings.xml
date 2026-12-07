@@ -21,6 +21,8 @@
     <string name="notice_open_question">Open question</string>
     <string name="notice_answer_sent">Reply sent</string>
     <string name="notice_answer_failed">Reply not sent. Open the chat to check.</string>
+    <string name="notice_watch_instruction_sent">Watch message sent</string>
+    <string name="notice_watch_instruction_failed">Watch message not confirmed. Open the chat to check.</string>
     <string name="connection_title">MyMausApp is connected in the background</string>
     <string name="connection_text">Receiving replies and requests from your computer.</string>
     <string name="document_unreadable">Can’t read this PDF.</string>

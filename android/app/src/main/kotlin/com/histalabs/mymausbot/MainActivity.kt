@@ -234,10 +234,21 @@ class MainActivity : FlutterActivity() {
             open: PendingIntent
         ) {
             val noticeId = UUID.nameUUIDFromBytes(tag.toByteArray()).toString()
-            fun addAnswer(label: String, choice: String? = null) {
+            val choices = (reply["choices"] as? List<*>)?.filterIsInstance<String>()
+            val multiple = reply["choiceOrder"] is String
+            val visibleChoices = if (multiple) emptyList() else choices.orEmpty().take(3)
+            fun answerAction(label: String, choice: String? = null, watchReply: Boolean = false): Notification.Action {
                 val intent = Intent(context, NotificationAnswerReceiver::class.java).apply {
-                    action = if (choice == null) NotificationAnswerReceiver.ACTION else NotificationAnswerReceiver.CHOOSE
-                    val actionId = choice?.let { UUID.nameUUIDFromBytes(it.toByteArray()).toString() } ?: "reply"
+                    action = when {
+                        watchReply -> NotificationAnswerReceiver.WATCH_REPLY
+                        choice != null -> NotificationAnswerReceiver.CHOOSE
+                        else -> NotificationAnswerReceiver.ACTION
+                    }
+                    val actionId = when {
+                        watchReply -> "watch-reply"
+                        choice != null -> UUID.nameUUIDFromBytes(choice.toByteArray()).toString()
+                        else -> "reply"
+                    }
                     this.data = Uri.Builder().scheme("mymaus-notice").authority("answer")
                         .appendPath(noticeId).appendPath(actionId).build()
                     replyFields.forEach { key ->
@@ -256,13 +267,11 @@ class MainActivity : FlutterActivity() {
                 if (choice == null) {
                     action.addRemoteInput(RemoteInput.Builder(NotificationAnswerReceiver.TEXT)
                         .setLabel(context.getString(R.string.notice_answer_hint)).build())
+                    if (Build.VERSION.SDK_INT >= 28) action.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
                 }
-                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(choice == null)
-                builder.addAction(action.build())
+                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(choice == null && !watchReply)
+                return action.build()
             }
-            val choices = (reply["choices"] as? List<*>)?.filterIsInstance<String>()
-            val multiple = reply["choiceOrder"] is String
-            val visibleChoices = if (multiple) emptyList() else choices.orEmpty().take(3)
             val whitespace = Regex("\\s+")
             val labels = visibleChoices.map { it.trim().replace(whitespace, " ") }
             val showChoiceList = labels.any { it.codePointCount(0, it.length) > 12 }
@@ -271,10 +280,11 @@ class MainActivity : FlutterActivity() {
                     labels.mapIndexed { index, label -> "${index + 1}. $label" }
                 builder.setStyle(Notification.BigTextStyle().bigText(body.joinToString("\n")))
             }
-            visibleChoices.forEachIndexed { index, choice ->
+            val questionActions = visibleChoices.mapIndexed { index, choice ->
                 val label = if (showChoiceList) "${index + 1}. ${labels[index]}" else labels[index]
-                addAnswer(label, choice)
-            }
+                answerAction(label, choice)
+            }.toMutableList()
+            questionActions.forEach { builder.addAction(it) }
             if (choices == null) {
                 builder.addAction(Notification.Action.Builder(
                     android.R.drawable.ic_dialog_info, context.getString(R.string.notice_open_question), open
@@ -295,9 +305,17 @@ class MainActivity : FlutterActivity() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val action = Notification.Action.Builder(android.R.drawable.ic_menu_send, context.getString(R.string.notice_choose), pending)
                 if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
-                builder.addAction(action.build())
+                val pickerAction = action.build()
+                builder.addAction(pickerAction)
+                questionActions.add(pickerAction)
             } else if (visibleChoices.size < 3 && reply["freeText"] == true) {
-                addAnswer(context.getString(R.string.notice_answer))
+                builder.addAction(answerAction(context.getString(R.string.notice_answer)))
+            }
+            if (!choices.isNullOrEmpty()) {
+                // Pebble uses the wearable action list in place of the phone's actions.
+                builder.extend(Notification.WearableExtender()
+                    .addAction(answerAction(context.getString(R.string.notice_answer), watchReply = true))
+                    .addActions(questionActions))
             }
         }
 
@@ -372,8 +390,6 @@ class MainActivity : FlutterActivity() {
             val origin = target["origin"]
             val thread = target["thread"]
             val request = target["request"]
-            // Only the immutable single-choice PendingIntent uses CHOOSE. A
-            // watch can invoke it while locked without supplying a new answer.
             val requiresUnlock = intent.action != NotificationAnswerReceiver.CHOOSE
             if (id == null || origin == null || request == null || thread == null ||
                 (requiresUnlock && context.getSystemService(KeyguardManager::class.java).isDeviceLocked)) {
@@ -401,8 +417,35 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        fun sendWatchInstruction(context: Context, intent: Intent, text: String, done: () -> Unit) {
+            val deviceLocked = context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+            val target = replyFields.mapNotNull { key -> intent.getStringExtra(key)?.let { key to it } }.toMap()
+            val origin = target["origin"]
+            val thread = target["thread"]
+            val id = target["id"]
+            if (origin == null || thread == null || id == null) {
+                done()
+                return
+            }
+            val sendId = UUID.nameUUIDFromBytes(
+                "watch-instruction\u0000$origin\u0000$thread\u0000$id\u0000$deviceLocked\u0000$text".toByteArray()
+            ).toString()
+            deliverNotificationAction("watch-instruction/$sendId", "watchInstruction",
+                target + mapOf("text" to text, "sendId" to sendId, "deviceLocked" to deviceLocked), done) { result ->
+                val manager = context.getSystemService(NotificationManager::class.java)
+                if (manager.areNotificationsEnabled()) {
+                    val sent = result == "sent"
+                    val title = context.getString(if (sent) R.string.notice_watch_instruction_sent
+                        else R.string.notice_watch_instruction_failed)
+                    showNotification(context, manager, (target - "messageId") + mapOf(
+                        "title" to title, "channel" to "request",
+                    ), "$origin/$id/watch-instruction", timeoutMillis = if (sent) 3500L else null)
+                }
+            }
+        }
+
         private fun deliverNotificationAction(
-            key: String, method: String, payload: Map<String, String>, done: () -> Unit, finish: (Any?) -> Unit
+            key: String, method: String, payload: Map<String, Any>, done: () -> Unit, finish: (Any?) -> Unit
         ) {
             if (answering.containsKey(key)) {
                 done()

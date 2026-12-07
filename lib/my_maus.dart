@@ -184,6 +184,7 @@ class _DashboardState extends State<Dashboard> {
     LiveNotifications.listen(
       _receiveNotification,
       onAnswer: _answerNotification,
+      onWatchInstruction: _sendWatchInstruction,
       onDecision: _decideNotification,
     );
     unawaited(
@@ -364,6 +365,19 @@ class _DashboardState extends State<Dashboard> {
       return NotificationDecision.failed;
     }
     return submitNotificationDecision(
+      api,
+      target,
+      isCurrent: () => mounted && store.connected && identical(store.api, api),
+    );
+  }
+
+  Future<NotificationDecision> _sendWatchInstruction(Json target) async {
+    final api = store.api;
+    if (api == null ||
+        store.current?.origin.toString() != field(target, 'origin')) {
+      return NotificationDecision.failed;
+    }
+    return submitWatchInstruction(
       api,
       target,
       isCurrent: () => mounted && store.connected && identical(store.api, api),

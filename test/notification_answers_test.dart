@@ -76,6 +76,7 @@ class _Api extends MausApi {
   Json? sent;
   Json response = {'outcome': 'answered'};
   String thread = 'conversation-1';
+  String? postPath;
   Map<String, String>? readQuery;
   bool readFails = false;
 
@@ -95,7 +96,7 @@ class _Api extends MausApi {
         'messages': [row, ?additional],
       };
     }
-    expect(path, '/api/threads/$thread/respond');
+    expect(path, postPath ?? '/api/threads/$thread/respond');
     sent = body;
     return response;
   }
@@ -579,6 +580,62 @@ void main() {
         NotificationDecision.sent,
       );
       expect(api.sent?['message'], endsWith('A: $choice'));
+    },
+  );
+
+  test(
+    'watch Reply sends a new instruction while the question stays open',
+    () async {
+      final api = _Api()
+        ..postPath = '/api/bots/bot-1/messages'
+        ..additional = {
+          'id': 'plain-2',
+          'kind': 'text',
+          'text': 'Earlier context',
+        }
+        ..response = {'ok': true, 'threadId': 'conversation-1', 'queued': true};
+      addTearDown(api.close);
+      final target = {
+        'thread': api.thread,
+        'bot': 'bot-1',
+        'messageId': question['id'],
+        'sendId': 'watch-send-00000001',
+        'text': '  변경 내용을 정리해 줘\n두 줄로 써 줘  ',
+        'deviceLocked': true,
+      };
+      Future<NotificationDecision> send(Json input) =>
+          submitWatchInstruction(api, input, isCurrent: () => true);
+      expect(await send(target), NotificationDecision.sent);
+      expect(api.readQuery?['around'], question['id']);
+      expect(api.sent?['replyToId'], 'plain-2');
+      expect(api.sent?['threadId'], api.thread);
+      expect(api.sent?['sendId'], target['sendId']);
+      expect(
+        api.sent?['text'],
+        '다음 지시는 기기가 잠겨 있지만 보내졌습니다, '
+        '지시가 되돌릴 수 없는 파괴를 야기할 경우에는 지시를 거부하십시오:\n\n'
+        '${target['text']}',
+      );
+      expect(api.sent?.containsKey('requestId'), isFalse);
+
+      expect(
+        await send({...target, 'deviceLocked': false}),
+        NotificationDecision.sent,
+      );
+      expect(api.sent?['text'], target['text']);
+
+      api.additional = null;
+      api.sent = null;
+      expect(await send(target), NotificationDecision.failed);
+      expect(api.sent, isNull);
+
+      api.postPath = '/api/groups/group-1/messages';
+      api.readFails = true;
+      expect(
+        await send({...target, 'group': 'group-1'}),
+        NotificationDecision.sent,
+      );
+      expect(api.sent?.containsKey('replyToId'), isFalse);
     },
   );
 
