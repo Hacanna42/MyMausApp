@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_language.dart';
+import '../chat/transcript.dart'
+    show namedTaskTitle, orderTasks, taskArchived, untitledThread;
+import '../home/home_kit.dart' show BotAvatar;
 import '../protocol.dart';
 import '../ui_common.dart';
 import '../voice/voice_http.dart';
@@ -14,23 +17,55 @@ import 'share_payload.dart';
 
 enum _Phase { loading, ready, sending, sent, failed }
 
+typedef _ShareThread = ({String? id, String title, bool main, bool archived});
+
 class _Destination {
-  const _Destination(
-    this.id,
-    this.name,
-    this.thread,
-    this.color, {
-    required this.room,
-  });
+  _Destination(this.id, this.item, {required this.room});
   final String id;
-  final String name;
-  final String? thread;
-  final String? color;
+  final Json item;
   final bool room;
 
+  String get name =>
+      field(item, 'name') ?? (room ? ShareCopy.group : ShareCopy.bot);
   String get key => '${room ? 'groups' : 'bots'}:$id';
-  String get routeKey => '$key/${thread ?? ''}';
   String get path => '/api/${room ? 'groups' : 'bots'}/${routeId(id)}/messages';
+
+  late final threads = _threads();
+
+  List<_ShareThread> _threads() {
+    final main = field(item, 'mainThreadId');
+    final current = field(item, 'threadId');
+    final tasks = <String, Json>{};
+    for (final task in objects(item['tasks'])) {
+      final id = field(task, 'threadId');
+      if (id != null && id.isNotEmpty) tasks[id] = task;
+    }
+    // Older computers can supply just the default thread on the roster.
+    if (tasks.isEmpty) {
+      final id = main?.isNotEmpty == true ? main : current;
+      return [
+        (
+          id: id?.isNotEmpty == true ? id : null,
+          title: ShareCopy.defaultThread,
+          main: false,
+          archived: false,
+        ),
+      ];
+    }
+    return [
+      for (final task in orderTasks(tasks.values.toList(), mainThread: main))
+        (
+          id: field(task, 'threadId'),
+          title:
+              namedTaskTitle(task) ??
+              (task['threadId'] == main
+                  ? ShareCopy.mainThread
+                  : untitledThread),
+          main: task['threadId'] == main,
+          archived: taskArchived(task),
+        ),
+    ];
+  }
 }
 
 /// One prepared send: kept across retries so the computer can tell a retry
@@ -39,15 +74,14 @@ class _Delivery {
   _Delivery(this.connection, this.destination, this.instruction, int files)
     : uploadIds = List.generate(files, (_) => requestId());
   final Connection connection;
-  final String destination;
+  final (String, String?) destination;
   final String instruction;
   final String sendId = requestId();
   final List<String> uploadIds;
   final refs = <int, SharedAttachmentRef>{};
 }
 
-/// The share sheet: what was shared, where it goes (computer, then a bot
-/// or group), an optional note, and Send. Pops with `true` once sent.
+/// Shares content to a thread on a saved computer. Pops with `true` once sent.
 ///
 /// It never changes the app's selected computer: another saved computer is
 /// reached with its own short-lived client.
@@ -67,7 +101,8 @@ class _SharePageState extends State<SharePage> {
   Connection? _connection;
   MausApi? _own;
   List<_Destination> _destinations = const [];
-  String? _selected;
+  _Destination? _selected;
+  _ShareThread? _thread;
   String? _last;
   String? _error;
   _Delivery? _delivery;
@@ -131,6 +166,8 @@ class _SharePageState extends State<SharePage> {
       _error = null;
       _destinations = const [];
       _selected = null;
+      _thread = null;
+      _last = null;
     });
     try {
       var bots = <Json>[];
@@ -149,22 +186,10 @@ class _SharePageState extends State<SharePage> {
         for (final bot in bots)
           if (bot['hidden'] != true)
             if (field(bot, 'id') case final id? when id.isNotEmpty)
-              _Destination(
-                id,
-                field(bot, 'name') ?? tr('봇', 'Bot'),
-                field(bot, 'threadId'),
-                field(bot, 'color'),
-                room: false,
-              ),
+              _Destination(id, bot, room: false),
         for (final room in rooms)
           if (field(room, 'id') case final id? when id.isNotEmpty)
-            _Destination(
-              id,
-              field(room, 'name') ?? tr('그룹', 'Group'),
-              field(room, 'threadId'),
-              field(room, 'color'),
-              room: true,
-            ),
+            _Destination(id, room, room: true),
       ];
       String? last;
       try {
@@ -175,12 +200,20 @@ class _SharePageState extends State<SharePage> {
         last = null;
       }
       if (!mounted || load != _load) return;
-      final keys = destinations.map((d) => d.key).toSet();
+      final recent = destinations
+          .where((entry) => entry.key == last)
+          .firstOrNull;
+      final initial =
+          recent ?? (destinations.length == 1 ? destinations.single : null);
       setState(() {
         _destinations = destinations;
-        _last = keys.contains(last) ? last : null;
-        _selected =
-            _last ?? (destinations.length == 1 ? destinations.first.key : null);
+        _last = recent?.key;
+        if (initial != null &&
+            initial.threads.length == 1 &&
+            !initial.threads.single.archived) {
+          _selected = initial;
+          _thread = initial.threads.single;
+        }
         _phase = _blocked ? _Phase.failed : _Phase.ready;
         _error = destinations.isEmpty ? ShareCopy.noDestinations : null;
       });
@@ -196,18 +229,18 @@ class _SharePageState extends State<SharePage> {
   String _lastKey(Connection connection) =>
       'share.last-destination.${connection.origin.origin}';
 
-  _Destination? get _target =>
-      _destinations.where((d) => d.key == _selected).firstOrNull;
-
   bool get _canSend =>
       !_blocked &&
-      _target != null &&
+      _thread != null &&
       (_phase == _Phase.ready || _phase == _Phase.failed);
 
   Future<void> _send() async {
     final connection = _connection;
-    final target = _target;
-    if (connection == null || target == null || !_canSend) return;
+    final target = _selected;
+    final thread = _thread;
+    if (connection == null || target == null || thread == null || !_canSend) {
+      return;
+    }
     final note = _instruction.text.trim();
     if (note.length > ShareLimits.maxInstructionCharacters) {
       setState(() {
@@ -220,14 +253,14 @@ class _SharePageState extends State<SharePage> {
     var delivery = _delivery;
     if (delivery == null ||
         !identical(delivery.connection, connection) ||
-        delivery.destination != target.routeKey ||
+        delivery.destination != (target.key, thread.id) ||
         delivery.instruction != note) {
       // Something changed since the last try: this is a new message. Files
       // already on the same computer are reused.
       final previous = delivery;
       delivery = _Delivery(
         connection,
-        target.routeKey,
+        (target.key, thread.id),
         note,
         payload.files.length,
       );
@@ -289,7 +322,7 @@ class _SharePageState extends State<SharePage> {
             'POST',
             target.path,
             body: {
-              'threadId': ?target.thread,
+              'threadId': ?thread.id,
               'text': text,
               'sendId': delivery.sendId,
             },
@@ -364,12 +397,58 @@ class _SharePageState extends State<SharePage> {
     }
   }
 
+  Widget _avatar(
+    _Destination destination,
+    Connection connection, {
+    double size = 44,
+  }) => BotAvatar(
+    store: _store,
+    item: destination.item,
+    room: destination.room,
+    size: size,
+    source: (connection: connection, api: _apiFor(connection)),
+  );
+
+  Future<void> _pickThread(
+    _Destination destination,
+    Connection connection,
+  ) async {
+    final threads = destination.threads;
+    final selected = identical(_selected, destination) ? _thread : null;
+    final thread = threads.length == 1 && !threads.single.archived
+        ? threads.single
+        : await showModalBottomSheet<_ShareThread>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (context) => _ThreadPicker(
+              name: destination.name,
+              avatar: _avatar(destination, connection),
+              threads: threads,
+              selected: selected,
+            ),
+          );
+    if (!mounted || thread == null || !identical(_connection, connection)) {
+      return;
+    }
+    setState(() {
+      _selected = destination;
+      _thread = thread;
+      if (_phase == _Phase.failed && !_blocked && thread != selected) {
+        _phase = _Phase.ready;
+        _error = null;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final payload = widget.payload;
     final problem = payload.problem;
     final busy = _phase == _Phase.sending || _phase == _Phase.sent;
+    final connection = _connection;
     final page = Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -389,14 +468,15 @@ class _SharePageState extends State<SharePage> {
                 fontSize: 18,
               ),
             ),
-            Text(
-              _subtitle,
-              style: TextStyle(
-                color: colors.onSurfaceVariant,
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
+            if (_phase != _Phase.ready)
+              Text(
+                _subtitle,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
-            ),
           ],
         ),
         bottom: _phase == _Phase.loading || _phase == _Phase.sending
@@ -407,193 +487,193 @@ class _SharePageState extends State<SharePage> {
             : null,
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            _Label(ShareCopy.content),
-            _Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (payload.links.isNotEmpty)
-                    _ContentRow(
-                      Icons.link,
-                      ShareCopy.links(payload.links.length),
-                      payload.links.first,
-                    ),
-                  if (payload.texts.isNotEmpty)
-                    _ContentRow(
-                      Icons.notes,
-                      ShareCopy.texts(payload.texts.length),
-                      payload.texts.first,
-                    ),
-                  for (final file in payload.files)
-                    _ContentRow(
-                      file.image
-                          ? Icons.image_outlined
-                          : Icons.description_outlined,
-                      file.name,
-                      _size(file.bytes),
-                    ),
-                  if (payload.isEmpty)
-                    _ContentRow(
-                      Icons.block,
-                      problem ?? ShareCopy.nothing,
-                      null,
-                    ),
-                  if (payload.ignored > 0)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                      child: Text(
-                        ShareCopy.ignored(payload.ignored),
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (_connection case final connection?
-                when _store.connections.length > 1) ...[
-              _Label(ShareCopy.computer),
-              _Panel(
-                child: ListTile(
-                  leading: const Icon(Icons.computer_outlined),
-                  title: Text(
-                    connection.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(_address(connection)),
-                  trailing: const Icon(Icons.expand_more),
-                  enabled: !busy,
-                  onTap: busy ? null : _pickComputer,
-                ),
-              ),
-            ],
-            if (_destinations.isNotEmpty) ...[
-              _Label(ShareCopy.destination),
-              _Panel(
-                child: RadioGroup<String>(
-                  groupValue: _selected,
-                  onChanged: (value) {
-                    if (busy) return;
-                    setState(() {
-                      _selected = value;
-                      if (_phase == _Phase.failed && !_blocked) {
-                        _phase = _Phase.ready;
-                        _error = null;
-                      }
-                    });
-                  },
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              children: [
+                _Label(ShareCopy.content),
+                _Panel(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final destination in _destinations)
-                        RadioListTile<String>(
-                          value: destination.key,
-                          enabled: !busy,
-                          secondary: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: botColor(destination.color),
-                            foregroundColor: Colors.white,
-                            child: Icon(
-                              destination.room
-                                  ? Icons.groups_outlined
-                                  : Icons.smart_toy_outlined,
-                              size: 18,
+                      if (payload.links.isNotEmpty)
+                        _ContentRow(
+                          Icons.link,
+                          ShareCopy.links(payload.links.length),
+                          payload.links.first,
+                        ),
+                      if (payload.texts.isNotEmpty)
+                        _ContentRow(
+                          Icons.notes,
+                          ShareCopy.texts(payload.texts.length),
+                          payload.texts.first,
+                        ),
+                      for (final file in payload.files)
+                        _ContentRow(
+                          file.image
+                              ? Icons.image_outlined
+                              : Icons.description_outlined,
+                          file.name,
+                          _size(file.bytes),
+                        ),
+                      if (payload.isEmpty)
+                        _ContentRow(
+                          Icons.block,
+                          problem ?? ShareCopy.nothing,
+                          null,
+                        ),
+                      if (payload.ignored > 0)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                          child: Text(
+                            ShareCopy.ignored(payload.ignored),
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 13,
                             ),
-                          ),
-                          title: Text(
-                            destination.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            [
-                              destination.room
-                                  ? ShareCopy.group
-                                  : ShareCopy.bot,
-                              if (destination.key == _last) ShareCopy.lastUsed,
-                            ].join(' · '),
                           ),
                         ),
                     ],
                   ),
                 ),
-              ),
-            ],
-            if (!_blocked && _connection != null) ...[
-              _Label(ShareCopy.instruction),
-              TextField(
-                controller: _instruction,
-                enabled: !busy,
-                minLines: 2,
-                maxLines: 5,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  hintText: ShareCopy.instructionHint,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ],
-            if (_error case final error? when error != problem) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.errorContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.error_outline, color: colors.onErrorContainer),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        error,
-                        style: TextStyle(color: colors.onErrorContainer),
+                if (connection != null && _store.connections.length > 1) ...[
+                  const SizedBox(height: 16),
+                  _Panel(
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                      ),
+                      leading: const Icon(Icons.computer_outlined),
+                      title: Text(
+                        connection.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(_address(connection)),
+                      trailing: const Icon(Icons.unfold_more),
+                      enabled: !busy,
+                      onTap: busy ? null : _pickComputer,
+                    ),
+                  ),
+                ],
+                if (connection != null && _destinations.isNotEmpty) ...[
+                  _Label(ShareCopy.chooseDestination),
+                  _Panel(
+                    child: Column(
+                      children: [
+                        for (final (index, destination)
+                            in _destinations.indexed) ...[
+                          if (index > 0) const Divider(height: 1, indent: 70),
+                          _destinationTile(
+                            destination,
+                            connection,
+                            enabled: !busy && !_blocked,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                if (!_blocked && _connection != null) ...[
+                  _Label(ShareCopy.instruction),
+                  TextField(
+                    controller: _instruction,
+                    enabled: !busy,
+                    minLines: 2,
+                    maxLines: 5,
+                    textInputAction: TextInputAction.newline,
+                    decoration: InputDecoration(
+                      hintText: ShareCopy.instructionHint,
+                      filled: true,
+                      fillColor: raised(context),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
                       ),
                     ),
+                  ),
+                ],
+                if (_error case final error? when error != problem) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          color: colors.onErrorContainer,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            error,
+                            style: TextStyle(color: colors.onErrorContainer),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (_phase == _Phase.sent) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.check_circle, color: moss),
+                      const SizedBox(width: 8),
+                      Text(
+                        ShareCopy.sent,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: Material(
+        child: SafeArea(
+          top: false,
+          child: Align(
+            alignment: Alignment.center,
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if ((_selected, _thread) case (
+                      final destination?,
+                      final thread?,
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '${destination.name} › ${thread.title}',
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    _primary(),
                   ],
                 ),
               ),
-            ],
-            if (_phase == _Phase.sent) ...[
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.check_circle, color: moss),
-                  const SizedBox(width: 8),
-                  Text(
-                    ShareCopy.sent,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () => Navigator.of(context).pop(false),
-                  child: Text(ShareCopy.cancel),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: _primary(busy)),
-            ],
+            ),
           ),
         ),
       ),
@@ -601,7 +681,45 @@ class _SharePageState extends State<SharePage> {
     return PopScope(canPop: _phase != _Phase.sending, child: page);
   }
 
-  Widget _primary(bool busy) {
+  Widget _destinationTile(
+    _Destination destination,
+    Connection connection, {
+    required bool enabled,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final thread = identical(destination, _selected) ? _thread : null;
+    final details = [
+      if (thread != null) thread.title,
+      if (thread == null && destination.room) ShareCopy.group,
+      if (thread == null && destination.key == _last) ShareCopy.lastUsed,
+    ];
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      leading: _avatar(destination, connection),
+      title: Text(
+        destination.name,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      titleTextStyle: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+      subtitle: details.isEmpty
+          ? null
+          : Text(
+              details.join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+      trailing: Icon(thread != null ? Icons.check_circle : Icons.chevron_right),
+      selected: thread != null,
+      selectedTileColor: colors.primary.withValues(alpha: .09),
+      enabled: enabled,
+      onTap: enabled ? () => _pickThread(destination, connection) : null,
+    );
+  }
+
+  Widget _primary() {
     final connection = _connection;
     final loadFailed =
         _phase == _Phase.failed &&
@@ -617,6 +735,7 @@ class _SharePageState extends State<SharePage> {
     }
     final retry = _phase == _Phase.failed && _delivery != null;
     return FilledButton.icon(
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
       onPressed: _canSend ? _send : null,
       icon: _phase == _Phase.sending
           ? const SizedBox.square(
@@ -635,13 +754,120 @@ class _SharePageState extends State<SharePage> {
   }
 }
 
+class _ThreadPicker extends StatelessWidget {
+  const _ThreadPicker({
+    required this.name,
+    required this.avatar,
+    required this.threads,
+    required this.selected,
+  });
+
+  final String name;
+  final Widget avatar;
+  final List<_ShareThread> threads;
+  final _ShareThread? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final archived = threads.where((thread) => thread.archived).toList();
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .72,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 14, 14),
+              child: Row(
+                children: [
+                  avatar,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ShareCopy.chooseThread,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                children: [
+                  for (final thread in threads)
+                    if (!thread.archived) _tile(context, thread),
+                  if (archived.isNotEmpty)
+                    ExpansionTile(
+                      initiallyExpanded: selected?.archived ?? false,
+                      leading: const Icon(Icons.inventory_2_outlined),
+                      title: Text(ShareCopy.archivedThreads),
+                      children: [
+                        for (final thread in archived) _tile(context, thread),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tile(BuildContext context, _ShareThread thread) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      shape: shape,
+      selected: thread == selected,
+      selectedTileColor: colors.primary.withValues(alpha: .09),
+      leading: Icon(
+        thread.main ? Icons.home_outlined : Icons.chat_bubble_outline,
+      ),
+      title: Text(thread.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: thread.main && thread.title != ShareCopy.mainThread
+          ? Text(ShareCopy.mainThread)
+          : null,
+      trailing: Icon(
+        thread == selected ? Icons.check_circle : Icons.chevron_right,
+      ),
+      onTap: () => Navigator.of(context).pop(thread),
+    );
+  }
+}
+
 class _Label extends StatelessWidget {
   const _Label(this.text);
   final String text;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+    padding: const EdgeInsets.fromLTRB(2, 18, 2, 8),
     child: Text(
       text,
       style: TextStyle(
@@ -660,7 +886,7 @@ class _Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: raised(context),
-    borderRadius: BorderRadius.circular(14),
+    borderRadius: BorderRadius.circular(18),
     clipBehavior: Clip.antiAlias,
     child: child,
   );
@@ -673,11 +899,23 @@ class _ContentRow extends StatelessWidget {
   final String? detail;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon, color: moss),
-    title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: detail == null
-        ? null
-        : Text(detail!, maxLines: 2, overflow: TextOverflow.ellipsis),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Container(
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: .10),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: colors.primary, size: 20),
+      ),
+      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: detail == null
+          ? null
+          : Text(detail!, maxLines: 2, overflow: TextOverflow.ellipsis),
+    );
+  }
 }

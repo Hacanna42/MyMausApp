@@ -24,6 +24,10 @@ class ShareCopy {
   static String get destination => tr('보낼 곳', 'Send to');
   static String get chooseDestination =>
       tr('비서 또는 그룹 선택', 'Choose a bot or group');
+  static String get chooseThread => tr('스레드 선택', 'Choose a thread');
+  static String get mainThread => tr('메인 스레드', 'Main thread');
+  static String get defaultThread => tr('기본 대화', 'Default conversation');
+  static String get archivedThreads => tr('보관된 스레드', 'Archived threads');
   static String get lastUsed => tr('최근 사용', 'Last used');
   static String get bot => tr('비서', 'Bot');
   static String get group => tr('그룹', 'Group');

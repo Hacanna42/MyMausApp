@@ -128,11 +128,13 @@ class BotAvatar extends StatelessWidget {
     required this.item,
     this.room = false,
     this.size = 44,
+    this.source,
   });
   final Workspace store;
   final Json item;
   final bool room;
   final double size;
+  final ({Connection connection, MausApi api})? source;
 
   @override
   Widget build(BuildContext context) {
@@ -164,6 +166,7 @@ class BotAvatar extends StatelessWidget {
       size: size,
       borderRadius: BorderRadius.circular(size / 2),
       fallback: fallback,
+      source: source,
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mymausbot/home/bot_avatar_image.dart';
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/settings/app_skin.dart';
 import 'package:mymausbot/share/share_page.dart';
@@ -23,12 +24,35 @@ Future<int?> Function(String) _sizes(Map<String, int> sizes) =>
     (path) async => sizes[path];
 
 class _ShareWorkspace extends Workspace {
-  _ShareWorkspace(this._saved);
+  _ShareWorkspace(this._saved, {this.shareApi});
 
   final List<Connection> _saved;
+  final MausApi? shareApi;
 
   @override
   List<Connection> get connections => _saved;
+
+  @override
+  MausApi? get api => shareApi ?? super.api;
+}
+
+class _ShareApi extends MausApi {
+  _ShareApi(super.origin);
+
+  final sends = <(String, Json)>[];
+
+  @override
+  Future<Json> call(
+    String method,
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    expect(method, 'POST');
+    sends.add((path, body!));
+    return {'ok': true};
+  }
 }
 
 void main() {
@@ -378,6 +402,63 @@ https://example.com/raw
 
   group('share page', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('shows bot avatars and sends to the explicitly chosen thread', (
+      tester,
+    ) async {
+      final connection = Connection(
+        Uri.parse('http://127.0.0.1:4100'),
+        'QA 컴퓨터',
+        'test',
+      );
+      final api = _ShareApi(connection.origin);
+      final store = _ShareWorkspace([connection], shareApi: api)
+        ..starting = false
+        ..current = connection;
+      addTearDown(store.dispose);
+      store.bots['qa'] = {
+        'id': 'qa',
+        'name': '받을 비서',
+        'threadId': 't-other',
+        'mainThreadId': 't-main',
+        'avatarUrl': '/api/attachments/avatar.png',
+        'tasks': [
+          {'threadId': 't-main', 'title': '기본 작업'},
+          {'threadId': 't-other', 'title': '파일 정리'},
+          {'threadId': 't-archived', 'title': '끝난 작업', 'archivedAt': 1},
+        ],
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SharePage(
+            store: store,
+            payload: const SharedPayload(texts: ['공유할 문서 내용']),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final send = find.widgetWithText(FilledButton, ShareCopy.send);
+      expect(tester.widget<FilledButton>(send).onPressed, isNull);
+      expect(find.byType(BotAvatarImage), findsOneWidget);
+      await tester.tap(find.text('받을 비서'));
+      await tester.pumpAndSettle();
+      expect(find.text(ShareCopy.mainThread), findsOneWidget);
+      expect(find.text('끝난 작업'), findsNothing);
+      await tester.tap(find.text(ShareCopy.archivedThreads));
+      await tester.pumpAndSettle();
+      expect(find.text('끝난 작업'), findsOneWidget);
+      await tester.tap(find.text('파일 정리'));
+      await tester.pumpAndSettle();
+      expect(find.text('받을 비서 › 파일 정리'), findsOneWidget);
+      expect(api.sends, isEmpty);
+      await tester.tap(send);
+      await tester.pump();
+      expect(api.sends.single.$1, '/api/bots/qa/messages');
+      expect(api.sends.single.$2['threadId'], 't-other');
+      expect(api.sends.single.$2['text'], '공유할 문서 내용');
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('shows the preview and asks to pair first', (tester) async {
       final store = Workspace()..starting = false;
