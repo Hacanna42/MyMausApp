@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_card">#EFEFEF</color>
+    <color name="widget_surface">#FAFAFA</color>
+    <color name="widget_roster_tile">#FFFFFF</color>
+    <color name="widget_panel">#F3F3F3</color>
+    <color name="widget_bubble">#EEEEEE</color>
+    <color name="widget_action">#1763CF</color>
+    <color name="widget_on_action">#FFFFFF</color>
+    <color name="widget_ink">#1C1C1C</color>
+    <color name="widget_muted">#AD1C1C1C</color>
+    <color name="widget_accent">#0B69CC</color>
+    <color name="widget_line">#3D1C1C1C</color>
+    <color name="widget_warning">#9C5B00</color>
+</resources>

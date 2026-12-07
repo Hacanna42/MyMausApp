@@ -19,8 +19,12 @@ import 'transcript.dart';
 
 /// Bubble colours come from the theme. With "colour my messages" off in
 /// settings, my bubbles take a neutral surface instead of the accent.
-({Color fill, Color text}) bubbleColors(BuildContext context, bool mine) {
-  final scheme = Theme.of(context).colorScheme;
+({Color fill, Color text}) bubbleColors(
+  BuildContext context,
+  bool mine, {
+  ColorScheme? palette,
+}) {
+  final scheme = palette ?? Theme.of(context).colorScheme;
   final accent = AppSettings.maybeOf(context)?.colorMyMessages ?? true;
   return !mine
       ? (

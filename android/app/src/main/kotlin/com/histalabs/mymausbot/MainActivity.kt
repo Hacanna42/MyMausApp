@@ -55,6 +55,7 @@ class MainActivity : FlutterActivity() {
             val engine = sharedEngine ?: return
             sharedEngine = null
             publishWork(context, emptyList<Any>())
+            HomeStatusWidget.connectionClosed(context)
             engine.destroy()
         }
 
@@ -552,7 +553,7 @@ class MainActivity : FlutterActivity() {
 
     private fun takeTarget(intent: Intent): Map<String, String>? {
         val target = when (intent.action) {
-            OPEN_CHAT -> (targetFields + "widgetOpen").mapNotNull { key ->
+            OPEN_CHAT -> (targetFields + listOf("widgetOpen", "messageId")).mapNotNull { key ->
                 intent.getStringExtra(key)?.let { key to it }
             }.toMap()
             HomeStatusWidget.CONFIGURE -> {
@@ -561,11 +562,12 @@ class MainActivity : FlutterActivity() {
                 else emptyMap()
             }
             HomeStatusWidget.OPEN_HOME -> mapOf("widgetHome" to "1")
+            HomeStatusWidget.OPEN_UPDATES -> mapOf("widgetUpdates" to "1")
             else -> return null
         }
         intent.action = Intent.ACTION_MAIN
         if (intent.data?.scheme == "mymaus-notice") intent.data = null
-        (targetFields + listOf("widgetOpen", HomeStatusWidget.WIDGET_ID)).forEach(intent::removeExtra)
+        (targetFields + listOf("widgetOpen", "messageId", HomeStatusWidget.WIDGET_ID)).forEach(intent::removeExtra)
         return target.takeIf { it.isNotEmpty() }
     }
 

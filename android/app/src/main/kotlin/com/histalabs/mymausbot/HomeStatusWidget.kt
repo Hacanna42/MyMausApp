@@ -1,5 +1,6 @@
 package com.histalabs.mymausbot
 
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -7,140 +8,373 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.text.format.DateFormat
-import android.widget.RemoteViews
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.SizeF
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.util.Date
+import java.util.UUID
+import org.json.JSONException
 import org.json.JSONObject
 
-class HomeStatusWidget : AppWidgetProvider() {
+// Retain the three base components so the launcher can update existing instances.
+private enum class WidgetKind(
+    val key: String,
+    val defaultHeight: Int,
+    val receiver: Class<out HomeStatusWidget>,
+) {
+    ROSTER("roster", 216, HomeStatusWidget::class.java),
+    CHAT("messages", 216, HomeMessagesWidget::class.java),
+    REQUEST("request", 120, HomeRequestWidget::class.java);
+
+    fun component(context: Context) = ComponentName(context, receiver)
+}
+
+class HomeMessagesWidget : HomeStatusWidget()
+class HomeRequestWidget : HomeStatusWidget()
+
+open class HomeStatusWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { manager.updateAppWidget(it, views(context, it)) }
+        ids.forEach { draw(context, manager, it) }
+        bridge?.invokeMethod("subscriptionsChanged", null)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        draw(context, manager, id, options)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        ids.forEach { editor.remove("target/$it") }
+        val editor = prefs(context).edit()
+        ids.forEach { id ->
+            editor.remove("config/$id")
+            drafts.remove(id)
+        }
         editor.apply()
+        bridge?.invokeMethod("subscriptionsChanged", null)
+    }
+
+    override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) {
+        val values = prefs(context)
+        val editor = values.edit()
+        for ((old, new) in oldIds.zip(newIds)) {
+            if (old == new) continue
+            editor.remove("config/$old")
+            editor.putString("config/$new", values.getString("config/$old", null))
+        }
+        editor.apply()
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == REQUEST_ACTION && this is HomeRequestWidget) {
+            handleRequest(context, intent)
+            return
+        }
+        if (intent.action != PINNED) {
+            super.onReceive(context, intent)
+            return
+        }
+        val manager = AppWidgetManager.getInstance(context)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val variant = kind(manager, id) ?: return
+        if (variant.receiver != javaClass) return
+        val config = parse(intent.getStringExtra("configuration")) ?: return
+        prefs(context).edit().putString("config/$id", config.toString()).apply()
+        draw(context, manager, id)
+        bridge?.invokeMethod("subscriptionsChanged", null)
+    }
+
+    private fun handleRequest(context: Context, intent: Intent) {
+        if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
+        val manager = AppWidgetManager.getInstance(context)
+        val id = intent.getIntExtra(WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (kind(manager, id) != WidgetKind.REQUEST) return
+        val snapshot = parse(prefs(context).getString("snapshot", null)) ?: return
+        val draft = draftFor(id, snapshot) ?: return
+        val request = draft.request
+        if (intent.getStringExtra("requestKey") != request.key || draft.pending ||
+            request.key in sendingRequests
+        ) return
+
+        val question = intent.getIntExtra("question", -1)
+        val value = intent.getIntExtra("value", -1)
+        if (question !in 0 until request.questions.length()) return
+        draft.failed = false
+        val send = when (intent.getStringExtra("operation")) {
+            "page" -> {
+                if (value !in 0 until request.choices(question).length()) return
+                draft.question = question
+                draft.offset = value
+                false
+            }
+            "choose" -> {
+                if (draft.question != question || value !in 0 until request.choices(question).length()) return
+                val picks = draft.picks[question]
+                if (!request.multiple(question)) picks.clear()
+                if (!picks.add(value)) picks.remove(value)
+                draft.direct
+            }
+            "send" -> draft.ready
+            else -> return
+        }
+        if (!send || !draft.ready) {
+            draw(context, manager, id)
+            return
+        }
+
+        val channel = bridge
+        if (channel == null) {
+            draft.failed = true
+            draw(context, manager, id)
+            return
+        }
+        val receiver = goAsync()
+        val handler = Handler(Looper.getMainLooper())
+        draft.pending = true
+        sendingRequests.add(request.key)
+        draw(context, manager, id)
+        var completed = false
+        fun complete(outcome: Any?) {
+            if (completed) return
+            completed = true
+            sendingRequests.remove(request.key)
+            if (outcome != "sent" && outcome != "closed") {
+                draft.pending = false
+                draft.failed = true
+            }
+            try {
+                draw(context, manager, id)
+            } finally {
+                receiver.finish()
+            }
+        }
+        val deadline = Runnable { complete(null) }
+        handler.postDelayed(deadline, 9_000)
+        channel.invokeMethod("answerRequest", mapOf(
+            "origin" to request.target.optString("origin"),
+            "thread" to request.target.optString("thread"),
+            "messageId" to request.target.optString("messageId"),
+            "input" to request.raw,
+            "picks" to draft.answers,
+        ), object : MethodChannel.Result {
+            override fun success(result: Any?) {
+                handler.removeCallbacks(deadline)
+                complete(result)
+            }
+            override fun error(code: String, message: String?, details: Any?) = success(null)
+            override fun notImplemented() = success(null)
+        })
     }
 
     companion object {
         private const val PREFS = "home_widget_status"
+        private const val PINNED = "com.histalabs.mymausbot.HOME_WIDGET_PINNED"
         const val CONFIGURE = "com.histalabs.mymausbot.CONFIGURE_HOME_WIDGET"
         const val OPEN_HOME = "com.histalabs.mymausbot.OPEN_WIDGET_HOME"
+        const val OPEN_UPDATES = "com.histalabs.mymausbot.OPEN_WIDGET_UPDATES"
         const val WIDGET_ID = "homeWidgetId"
+        const val REQUEST_ACTION = "com.histalabs.mymausbot.HOME_WIDGET_REQUEST_ACTION"
+        private val drafts = mutableMapOf<Int, HomeWidgetRequestDraft>()
+        private val sendingRequests = mutableSetOf<String>()
 
-        fun installed(context: Context, id: Int): Boolean =
-            AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider ==
-                ComponentName(context, HomeStatusWidget::class.java)
+        private fun draftFor(id: Int, snapshot: JSONObject): HomeWidgetRequestDraft? {
+            val request = HomeWidgetRequest.read(snapshot)
+            if (request == null) {
+                drafts.remove(id)
+                return null
+            }
+            return drafts[id]?.takeIf { it.request.key == request.key }
+                ?: HomeWidgetRequestDraft(request).also { drafts[id] = it }
+        }
 
-        /// Draws every widget on the launcher again from the saved status.
+        private var bridge: MethodChannel? = null
+
+        internal fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        private fun kind(manager: AppWidgetManager, id: Int): WidgetKind? {
+            val provider = manager.getAppWidgetInfo(id)?.provider ?: return null
+            return WidgetKind.entries.firstOrNull { it.receiver.name == provider.className }
+        }
+
+        fun installed(context: Context, id: Int) =
+            kind(AppWidgetManager.getInstance(context), id) != null
+
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            manager.getAppWidgetIds(ComponentName(context, HomeStatusWidget::class.java))
-                .forEach { manager.updateAppWidget(it, views(context, it)) }
+            for (variant in WidgetKind.entries) {
+                manager.getAppWidgetIds(variant.component(context)).forEach { draw(context, manager, it) }
+            }
+        }
+
+        fun connectionClosed(context: Context) {
+            bridge = null
+            val values = prefs(context)
+            val previous = parse(values.getString("snapshot", null)) ?: return
+            if (previous.optString("state") != "online") return
+            val offline = JSONObject().put("state", "offline")
+            previous.optJSONObject("palette")?.let { offline.put("palette", it) }
+            previous.optString("language").takeIf(String::isNotEmpty)?.let { offline.put("language", it) }
+            values.edit().putString("snapshot", offline.toString()).apply()
+            refresh(context)
         }
 
         fun register(engine: FlutterEngine, context: Context) {
-            MethodChannel(engine.dartExecutor.binaryMessenger, "mymaus/homeWidget")
-                .setMethodCallHandler { call, result ->
-                    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    val manager = AppWidgetManager.getInstance(context)
-                    when (call.method) {
-                        "publish" -> {
-                            prefs.edit()
-                                .putString("state", call.argument<String>("state"))
-                                .putInt("working", call.argument<Int>("working") ?: 0)
-                                .putInt("waiting", call.argument<Int>("waiting") ?: 0)
-                                .putLong("at", System.currentTimeMillis())
-                                .apply()
-                            refresh(context)
-                            result.success(null)
-                        }
-                        "target", "setTarget" -> {
-                            val id = call.argument<Int>("id") ?: AppWidgetManager.INVALID_APPWIDGET_ID
-                            if (!installed(context, id)) {
-                                result.error("missing", "Widget is not on the launcher", null)
-                                return@setMethodCallHandler
-                            }
-                            if (call.method == "target") {
-                                result.success(readTarget(context, id))
-                            } else {
-                                val target = call.argument<Map<String, String>>("target")
-                                prefs.edit().putString("target/$id", target?.let { JSONObject(it).toString() }).apply()
-                                manager.updateAppWidget(id, views(context, id))
-                                result.success(null)
-                            }
-                        }
-                        else -> result.notImplemented()
+            val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "mymaus/homeWidget")
+            bridge = channel
+            channel.setMethodCallHandler { call, result ->
+                val values = prefs(context)
+                val manager = AppWidgetManager.getInstance(context)
+                val id = call.argument<Int>("id") ?: AppWidgetManager.INVALID_APPWIDGET_ID
+                when (call.method) {
+                    "publish" -> {
+                        values.edit().putString("snapshot", call.argument<String>("snapshot")).apply()
+                        refresh(context)
+                        result.success(null)
                     }
+                    "subscriptions", "installed" -> {
+                        val editing = call.method == "installed"
+                        result.success(WidgetKind.entries.flatMap { kind ->
+                            if (editing && kind == WidgetKind.REQUEST) emptyList()
+                            else manager.getAppWidgetIds(kind.component(context)).map { widget ->
+                                configuration(kind, parse(values.getString("config/$widget", null))) +
+                                    if (editing) mapOf("id" to widget) else emptyMap()
+                            }
+                        })
+                    }
+                    "pin" -> {
+                        val kind = WidgetKind.entries.firstOrNull {
+                            it.key == call.argument<String>("kind")
+                        }
+                        val config = validatedConfiguration(kind, call.arguments as? Map<*, *>)
+                        if (kind == null || config == null) {
+                            result.error("invalid", "Invalid home widget configuration", null)
+                        } else {
+                            result.success(pin(context, manager, kind, config))
+                        }
+                    }
+                    "configuration", "configure" -> {
+                        val kind = kind(manager, id)
+                        if (kind == null) {
+                            result.error("missing", "Widget is not on the launcher", null)
+                            return@setMethodCallHandler
+                        }
+                        if (call.method == "configuration") {
+                            result.success(configuration(kind, parse(values.getString("config/$id", null))))
+                            return@setMethodCallHandler
+                        }
+                        val config = validatedConfiguration(kind, call.arguments as? Map<*, *>)
+                        if (kind == WidgetKind.REQUEST || config == null) {
+                            result.error("invalid", "Invalid home widget configuration", null)
+                            return@setMethodCallHandler
+                        }
+                        values.edit().putString("config/$id", config.toString()).apply()
+                        draw(context, manager, id)
+                        channel.invokeMethod("subscriptionsChanged", null)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
+            }
         }
 
-        private fun readTarget(context: Context, id: Int): Map<String, String>? {
-            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("target/$id", null)
-                ?: return null
+        private fun configuration(kind: WidgetKind, config: JSONObject?) = buildMap {
+            put("kind", kind.key)
+            if (kind == WidgetKind.ROSTER) put("columns", if (config?.optInt("columns") == 3) 3 else 2)
+            if (kind == WidgetKind.CHAT) {
+                config?.optString("origin")?.takeIf(String::isNotEmpty)?.let { put("origin", it) }
+                config?.optString("bot")?.takeIf(String::isNotEmpty)?.let { put("bot", it) }
+            }
+        }
+
+        private fun validatedConfiguration(kind: WidgetKind?, input: Map<*, *>?): JSONObject? {
+            if (kind == null || input == null) return null
+            return when (kind) {
+                WidgetKind.ROSTER -> {
+                    val columns = input["columns"]
+                    if (columns != 2 && columns != 3) null
+                    else JSONObject().put("columns", columns)
+                }
+                WidgetKind.CHAT -> {
+                    val origin = (input["origin"] as? String)?.takeIf(String::isNotBlank) ?: return null
+                    val bot = (input["bot"] as? String)?.takeIf(String::isNotBlank) ?: return null
+                    JSONObject().put("origin", origin).put("bot", bot)
+                }
+                WidgetKind.REQUEST -> JSONObject()
+            }
+        }
+
+        private fun pin(context: Context, manager: AppWidgetManager, variant: WidgetKind, config: JSONObject): Boolean {
+            if (Build.VERSION.SDK_INT < 26 || !manager.isRequestPinAppWidgetSupported) return false
+            val component = variant.component(context)
+            val callback = Intent(PINNED).apply {
+                this.component = component
+                data = Uri.parse("mymaus-notice://home-widget/pinned/${UUID.randomUUID()}")
+                putExtra("configuration", config.toString())
+            }
+            // The explicit receiver is private. Android fills in the new app widget id.
+            val flags = PendingIntent.FLAG_ONE_SHOT or
+                (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            val success = PendingIntent.getBroadcast(context, 0, callback, flags)
             return try {
-                val target = JSONObject(raw)
-                (MainActivity.targetFields + "title").mapNotNull { key ->
-                    target.optString(key).takeIf { it.isNotEmpty() }?.let { key to it }
-                }.toMap()
-            } catch (_: org.json.JSONException) {
-                null
+                manager.requestPinAppWidget(component, null, success)
+            } catch (_: IllegalStateException) {
+                false
             }
         }
 
-        private fun views(context: Context, id: Int): RemoteViews {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val state = prefs.getString("state", null)
-            val working = prefs.getInt("working", 0)
-            val waiting = prefs.getInt("waiting", 0)
-            val at = prefs.getLong("at", 0)
-            val target = readTarget(context, id)
-            val summary = target?.get("title") ?: when (state) {
-                "unpaired" -> context.getString(R.string.home_widget_pair)
-                "offline" -> context.getString(R.string.home_widget_offline)
-                "online" -> when {
-                    working == 0 && waiting == 0 -> context.getString(R.string.home_widget_quiet)
-                    else -> context.getString(R.string.home_widget_counts, working, waiting)
+        internal fun parse(raw: String?): JSONObject? = try {
+            raw?.let(::JSONObject)
+        } catch (_: JSONException) {
+            null
+        }
+
+        private fun draw(
+            context: Context,
+            manager: AppWidgetManager,
+            id: Int,
+            options: Bundle = manager.getAppWidgetOptions(id),
+        ) {
+            val kind = kind(manager, id) ?: return
+            val values = prefs(context)
+            val snapshot = parse(values.getString("snapshot", null)) ?: JSONObject()
+            val config = parse(values.getString("config/$id", null)) ?: JSONObject()
+            val draft = if (kind == WidgetKind.REQUEST) draftFor(id, snapshot) else null
+            val renderer = HomeWidgetViews(context, id, snapshot, config, draft)
+            fun render(width: Int, height: Int) = renderer.render(
+                kind.key, width.takeIf { it > 0 } ?: 280,
+                height.takeIf { it > 0 } ?: kind.defaultHeight,
+            )
+            fun publish(views: android.widget.RemoteViews) {
+                manager.updateAppWidget(id, views)
+                // Newer Android converts the adapter during the update. A second
+                // refresh can read the old widget and restore its column count.
+                if (Build.VERSION.SDK_INT < 35 && kind == WidgetKind.ROSTER &&
+                    snapshot.optString("state") == "online" &&
+                    (snapshot.optJSONArray("roster")?.length() ?: 0) > 0
+                ) {
+                    @Suppress("DEPRECATION")
+                    manager.notifyAppWidgetViewDataChanged(id, R.id.widget_roster)
                 }
-                else -> context.getString(R.string.home_widget_preview)
             }
-            val detail = if (target != null) {
-                context.getString(R.string.home_widget_open_chat)
-            } else if (state == "online" && at > 0) {
-                val updated = Date(at)
-                val day = DateFormat.format("M/d", updated)
-                val time = DateFormat.getTimeFormat(context).format(updated)
-                context.getString(R.string.home_widget_updated, "$day $time")
-            } else {
-                context.getString(R.string.home_widget_open)
-            }
-            val launch = Intent(context, MainActivity::class.java).apply {
-                action = if (target != null) MainActivity.OPEN_CHAT else OPEN_HOME
-                data = Uri.parse("mymaus-notice://home-widget/open/$id")
-                if (target != null) {
-                    MainActivity.targetFields.forEach { key -> target[key]?.let { putExtra(key, it) } }
-                    putExtra("widgetOpen", "1")
+            val portrait = render(
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+            )
+            if (Build.VERSION.SDK_INT >= 31) {
+                @Suppress("DEPRECATION")
+                val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                if (!sizes.isNullOrEmpty()) {
+                    val views = sizes.take(16).associateWith { render(it.width.toInt(), it.height.toInt()) }
+                    publish(android.widget.RemoteViews(views))
+                    return
                 }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
-            val configure = Intent(context, MainActivity::class.java).apply {
-                action = CONFIGURE
-                data = Uri.parse("mymaus-notice://home-widget/configure/$id")
-                putExtra(WIDGET_ID, id)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            val tap = PendingIntent.getActivity(context, 0, launch, flags)
-            val settings = PendingIntent.getActivity(context, 0, configure, flags)
-            return RemoteViews(context.packageName, R.layout.home_status_widget).apply {
-                setTextViewText(R.id.home_status_summary, summary)
-                setTextViewText(R.id.home_status_detail, detail)
-                setOnClickPendingIntent(R.id.home_status_widget, tap)
-                setOnClickPendingIntent(R.id.home_status_settings, settings)
-            }
+            val landscape = render(
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+            )
+            publish(android.widget.RemoteViews(landscape, portrait))
         }
     }
 }

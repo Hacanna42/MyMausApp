@@ -42,6 +42,11 @@ bool hasBotAppearance(Json bot) =>
     _shapes.containsKey(field(bot, 'mascotBody')) ||
     _parseColor(field(bot, 'mascotBodyColor')) != null;
 
+IconData? botMonogramIcon(Json bot) => _shapes[field(bot, 'mascotBody')]?.icon;
+
+Color botMonogramColor(Json bot) =>
+    _parseColor(field(bot, 'mascotBodyColor')) ?? botColor(field(bot, 'color'));
+
 class BotMonogram extends StatelessWidget {
   const BotMonogram({super.key, required this.bot, required this.size});
 
@@ -50,13 +55,11 @@ class BotMonogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        _parseColor(field(bot, 'mascotBodyColor')) ??
-        botColor(field(bot, 'color'));
+    final color = botMonogramColor(bot);
     final name = field(bot, 'name') ?? '';
     final initial = name.characters.firstOrNull?.toUpperCase() ?? '·';
     final shape = field(bot, 'mascotBody');
-    final icon = _shapes[shape]?.icon;
+    final icon = botMonogramIcon(bot);
     if (icon == null) {
       return CircleAvatar(
         radius: size / 2,

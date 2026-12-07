@@ -7,12 +7,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_language.dart';
 import 'avatar_cache.dart';
+import 'chat/message_row.dart' show bubbleColors;
 import 'home/home_kit.dart';
 import 'home/home_page.dart';
 import 'home/home_widget.dart';
 import 'home/onboarding.dart';
 import 'home/roster.dart';
-import 'home/sheets.dart' show showComputerSwitcher;
+import 'home/sheets.dart' show showComputerSwitcher, showUpdatesSheet;
 import 'home/splash.dart';
 import 'notification_answers.dart';
 import 'notifications.dart';
@@ -230,6 +231,31 @@ class _DashboardState extends State<Dashboard> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final settings = AppSettings.maybeOf(context);
+    // The launcher needs the selected skin even if the app goes to the
+    // background before Flutter's theme transition has finished.
+    final theme = mausTheme(
+      MediaQuery.platformBrightnessOf(context),
+      settings?.skin ?? AppSkin.system,
+    );
+    final scheme = theme.colorScheme;
+    final myBubble = bubbleColors(context, true, palette: scheme);
+    if (theme.extension<SkinColors>() case final colors?) {
+      _homeWidget.configureAppearance({
+        'surface': scheme.surface.toARGB32(),
+        'panel': colors.card.toARGB32(),
+        'composer': colors.composer.toARGB32(),
+        'dark': theme.brightness == Brightness.dark,
+        'myBubble': myBubble.fill.toARGB32(),
+        'myBubbleInk': myBubble.text.toARGB32(),
+        'bubble': bubbleColors(context, false, palette: scheme).fill.toARGB32(),
+        'action': scheme.primary.toARGB32(),
+        'onAction': scheme.onPrimary.toARGB32(),
+        'ink': colors.ink.toARGB32(),
+        'muted': colors.inkSecondary.toARGB32(),
+        'accent': colors.accentText.toARGB32(),
+        'warning': waitingTone(scheme).toARGB32(),
+      }, Localizations.localeOf(context).languageCode);
+    }
     _workStatus.configure(
       enabled: settings?.loaded == true && settings!.notifyProgress,
       waiting: settings?.notifyBlocking == true,
@@ -332,6 +358,40 @@ class _DashboardState extends State<Dashboard> {
       Navigator.of(context).popUntil((route) => route.isFirst);
       return;
     }
+    if (target['widgetUpdates'] == '1') {
+      if (!store.connected &&
+          store.current != null &&
+          store.error == null &&
+          !linkState(store).needsPairing) {
+        return;
+      }
+      _notificationTarget = null;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      if (!store.connected) return;
+      unawaited(
+        showUpdatesSheet(
+          context,
+          store,
+          () => Roster(
+            store.bots,
+            store.rooms,
+            _feed.last,
+            requests: _feed.openRequests,
+            quiet: store.quietWaits,
+          ).updates,
+          feed: _feed,
+          open: (row) => openConversation(
+            context,
+            store,
+            row.item,
+            room: row.room,
+            thread: row.thread,
+            homeFeed: _feed,
+          ),
+        ),
+      );
+      return;
+    }
     if (int.tryParse(field(target, 'homeWidgetId') ?? '')
         case final widgetId?) {
       _notificationTarget = null;
@@ -341,7 +401,7 @@ class _DashboardState extends State<Dashboard> {
       return;
     }
     final fromWidget = target['widgetOpen'] == '1';
-    final thread = field(target, 'thread');
+    final requestedThread = field(target, 'thread');
     final group = field(target, 'group');
     final id = group ?? field(target, 'bot');
     final connection = store.connections
@@ -349,7 +409,9 @@ class _DashboardState extends State<Dashboard> {
           (candidate) => candidate.origin.toString() == field(target, 'origin'),
         )
         .firstOrNull;
-    if (thread == null || id == null || connection == null) {
+    if (id == null ||
+        connection == null ||
+        (!fromWidget && requestedThread == null)) {
       _notificationTarget = null;
       if (fromWidget) {
         notice(
@@ -368,15 +430,19 @@ class _DashboardState extends State<Dashboard> {
       return;
     }
     final item = (group != null ? store.rooms : store.bots)[id];
+    final thread =
+        requestedThread ??
+        (item == null ? null : homeWidgetThreads(item).firstOrNull);
     final visibleInWidget =
         item != null &&
         item['hidden'] != true &&
-        homeWidgetThreads(item).contains(thread);
+        (requestedThread == null || homeWidgetThreads(item).contains(thread));
     final needsPairing = linkState(store).needsPairing;
     if (!store.connected &&
         !(fromWidget &&
             visibleInWidget &&
             !needsPairing &&
+            thread != null &&
             store.hasSavedChat(thread))) {
       if (fromWidget &&
           (needsPairing || (!_reportedWidgetOffline && store.error != null))) {
@@ -414,7 +480,8 @@ class _DashboardState extends State<Dashboard> {
       );
       return;
     }
-    if (item == null || store.active?.thread == thread) return;
+    final focus = fromWidget ? field(target, 'messageId') : null;
+    if (item == null || store.active?.thread == thread && focus == null) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     unawaited(
       openConversation(
@@ -423,6 +490,7 @@ class _DashboardState extends State<Dashboard> {
         item,
         room: group != null,
         thread: thread,
+        focusMessageId: focus,
         homeFeed: _feed,
       ),
     );

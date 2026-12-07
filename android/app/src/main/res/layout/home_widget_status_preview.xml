@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:minHeight="100dp"
+    android:background="@drawable/home_widget_card"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        style="@style/HomeWidgetText"
+        android:gravity="center"
+        android:maxLines="3"
+        android:text="@string/home_widget_status_preview"
+        android:textColor="@color/widget_muted" />
+</LinearLayout>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_widget_label">MyMausApp activity</string>
+    <string name="home_widget_label">Work overview · 4 × 2</string>
     <string name="home_widget_preview">See work and requests from your chats</string>
     <string name="home_widget_open">Open MyMausApp</string>
     <string name="home_widget_pair">Connect your computer</string>
@@ -10,4 +10,45 @@
     <string name="home_widget_updated">Updated %1$s</string>
     <string name="home_widget_open_chat">Open chat</string>
     <string name="home_widget_settings">MyMausApp widget settings</string>
+    <string name="home_widget_status_title">My agents</string>
+    <string name="home_widget_messages_title">Recent chat</string>
+    <string name="home_widget_request_title">Latest request</string>
+    <string name="home_widget_status_preview">Agent profiles and current status</string>
+    <string name="home_widget_messages_preview">The latest chat with a selected agent</string>
+    <string name="home_widget_request_preview">The newest pending request and its agent</string>
+    <string name="home_widget_waiting">Your turn</string>
+    <string name="home_widget_working">Working</string>
+    <string name="home_widget_idle">Idle</string>
+    <string name="home_widget_recent_work">Recently waiting for you</string>
+    <string name="home_widget_loading">Loading…</string>
+    <string name="home_widget_choose_agent">Choose an agent</string>
+    <string name="home_widget_no_replies">No conversation yet.</string>
+    <string name="home_widget_no_request">No requests are waiting.</string>
+    <string name="home_widget_open_updates">Open updates</string>
+    <string name="home_widget_check_link">Check connection</string>
+    <string name="home_widget_open_request">Open request</string>
+    <string name="home_widget_just_now">Just now</string>
+    <string name="home_widget_approval">Approval request</string>
+    <string name="home_widget_question">Question</string>
+    <string name="home_widget_sign_in">Sign-in request</string>
+    <string name="home_widget_protected">Secure input request</string>
+    <string name="home_widget_picker_status_small">Work overview · 2 × 2</string>
+    <string name="home_widget_picker_status_large">Work overview · 4 × 3</string>
+    <string name="home_widget_picker_messages">Recent agent replies · 4 × 2</string>
+    <string name="home_widget_picker_messages_small">Recent agent replies · 2 × 2</string>
+    <string name="home_widget_picker_messages_large">Recent agent replies · 4 × 4</string>
+    <string name="home_widget_picker_request">Latest request · 4 × 2</string>
+    <string name="home_widget_picker_request_small">Latest request · 2 × 2</string>
+    <string name="home_widget_unread">Unread</string>
+    <string name="home_widget_ready">Ready</string>
+    <string name="home_widget_waiting_short">Reply</string>
+    <string name="home_widget_no_agents">No agents to show.</string>
+    <string name="home_widget_sending">Sending…</string>
+    <string name="home_widget_send_failed">Couldn’t send. Try again.</string>
+    <string name="home_widget_send_answer">Send answer</string>
+    <string name="home_widget_previous_choices">Previous choices</string>
+    <string name="home_widget_next_choices">Next choices</string>
+    <string name="home_widget_selected_choice">Selected: %1$s</string>
+    <string name="home_widget_allow">Allow</string>
+    <string name="home_widget_deny">Deny</string>
 </resources>

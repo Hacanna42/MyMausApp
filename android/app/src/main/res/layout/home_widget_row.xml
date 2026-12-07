@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="24dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:id="@id/widget_profile"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@id/widget_initial"
+            style="@style/HomeWidgetText"
+            android:layout_height="match_parent"
+            android:background="@drawable/home_widget_monogram"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:textSize="11sp" />
+
+        <ImageView
+            android:id="@id/widget_avatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/widget_row_text"
+        style="@style/HomeWidgetText"
+        android:layout_width="0dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/widget_row_detail"
+        style="@style/HomeWidgetText"
+        android:layout_width="wrap_content"
+        android:layout_marginStart="6dp"
+        android:maxWidth="135dp"
+        android:textColor="@color/widget_muted"
+        android:textSize="12sp" />
+
+    <ImageView
+        android:id="@+id/widget_row_arrow"
+        android:layout_width="12dp"
+        android:layout_height="14dp"
+        android:layout_marginStart="5dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/home_widget_chevron"
+        android:visibility="gone" />
+</LinearLayout>

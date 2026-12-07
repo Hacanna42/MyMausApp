@@ -201,6 +201,7 @@ Future<void> openConversation(
   Json item, {
   required bool room,
   String? thread,
+  String? focusMessageId,
   HomeFeed? homeFeed,
 }) async {
   final target = await pickConversation(
@@ -212,7 +213,12 @@ Future<void> openConversation(
   if (target == null || !context.mounted) return;
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => ChatPage(store: store, chat: target, homeFeed: homeFeed),
+      builder: (_) => ChatPage(
+        store: store,
+        chat: target,
+        focusMessageId: focusMessageId,
+        homeFeed: homeFeed,
+      ),
     ),
   );
 }

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,87 +9,69 @@ import 'package:mymausbot/home/roster.dart';
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/workspace.dart';
 
-void main() {
-  testWidgets('settings save or clear only the widget being configured', (
-    tester,
-  ) async {
-    const channel = MethodChannel('mymaus/homeWidget');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final targets = <int, dynamic>{};
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      final id = call.arguments['id'] as int;
-      if (call.method == 'setTarget') targets[id] = call.arguments['target'];
-      return targets[id];
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final store = Workspace()
-      ..current = Connection(Uri.parse('https://computer.test'), 'QA', 'test')
-      ..bots = {
-        'report': {
-          'id': 'report',
-          'name': '리포트 봇',
-          'threadId': 'old',
-          'mainThreadId': 'main',
-          'tasks': [
-            {'threadId': 'old', 'title': '보관 대화', 'archivedAt': 10},
-          ],
-        },
-      }
-      ..rooms = {
-        'room': {'id': 'room', 'name': '팀 대화', 'threadId': 'room-main'},
-      };
-    addTearDown(store.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => Column(
-              children: [
-                for (final id in [2, 3])
-                  TextButton(
-                    onPressed: () => configureHomeWidget(context, store, id),
-                    child: Text('$id번 위젯'),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('2번 위젯'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('보관 대화'), findsNothing);
-    await tester.tap(find.text('리포트 봇'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('3번 위젯'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('팀 대화'));
-    await tester.pumpAndSettle();
-    expect(targets[2]['thread'], 'main');
-    expect(targets[2]['bot'], 'report');
-    expect(targets[3]['thread'], 'room-main');
-    expect(targets[3]['group'], 'room');
-    await tester.tap(find.text('2번 위젯'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('작업 현황'));
-    await tester.pumpAndSettle();
-    expect(targets[2], isNull);
-    expect(targets[3]['group'], 'room');
-  });
+class _WidgetWorkspace extends Workspace {
+  final events = StreamController<Json>.broadcast(sync: true);
+  @override
+  Stream<Json> get frames => events.stream;
 
+  @override
+  void dispose() {
+    unawaited(events.close());
+    super.dispose();
+  }
+}
+
+void main() {
   testWidgets(
-    'publishes private activity counts and clears them on disconnect',
+    'publishes app-ordered agents with statuses and clears on disconnect',
     (tester) async {
-      final sent = <MethodCall>[];
-      final messenger = tester.binding.defaultBinaryMessenger;
       const channel = MethodChannel('mymaus/homeWidget');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      Json snapshot = {};
       messenger.setMockMethodCallHandler(channel, (call) async {
-        sent.add(call);
+        if (call.method == 'subscriptions') {
+          return [
+            {'kind': 'roster'},
+          ];
+        }
+        snapshot = jsonDecode(call.arguments['snapshot'] as String) as Json;
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-      final store = Workspace();
+      final store = Workspace()
+        ..current = Connection(Uri.parse('https://test.example'), 'QA', 'test')
+        ..bots = {
+          'report': {
+            'id': 'report',
+            'name': 'Report',
+            'threadId': 'main',
+            'section': 'Research',
+            'unread': true,
+          },
+          'work': {
+            'id': 'work',
+            'name': 'Work',
+            'threadId': 'active',
+            'busy': true,
+            'pinned': true,
+          },
+          'hidden': {
+            'id': 'hidden',
+            'threadId': 'hidden',
+            'busy': true,
+            'hidden': true,
+          },
+          'ask': {
+            'id': 'ask',
+            'name': 'Ask',
+            'threadId': 'ask',
+            'activity': 'waiting-on-you',
+          },
+          'ready': {'id': 'ready', 'name': 'Ready'},
+        }
+        ..rooms = {
+          'room': {'id': 'room', 'threadId': 'room-main'},
+        };
       final feed = HomeFeed(store);
       final widget = HomeWidgetSync(store, feed);
       addTearDown(store.dispose);
@@ -94,81 +79,217 @@ void main() {
       addTearDown(widget.dispose);
       const delay = Duration(milliseconds: 250);
       await tester.pump(delay);
-      expect(sent, isEmpty);
+      expect(snapshot, isEmpty);
 
       store.starting = false;
-      store.changed();
-      await tester.pump(delay);
-      expect(sent.last.arguments, {
-        'state': 'unpaired',
-        'working': 0,
-        'waiting': 0,
-      });
-
-      store.current = Connection(
-        Uri.parse('https://test.example'),
-        'QA',
-        'test',
-      );
       store.connected = true;
-      store.bots = {
-        'report': {
-          'id': 'report',
-          'name': 'Private bot name',
-          'threadId': 'main',
-          'tasks': [
-            {'threadId': 'main', 'activity': 'idle'},
-            {'threadId': 'hold', 'activity': 'waiting-on-you', 'busy': true},
-          ],
-        },
-        'work': {'id': 'work', 'threadId': 'active', 'busy': true},
-        'hidden': {
-          'id': 'hidden',
-          'threadId': 'hidden',
-          'busy': true,
-          'hidden': true,
-        },
-      };
       store.changed();
       await tester.pump(delay);
-      expect(sent.last.arguments, {
-        'state': 'online',
-        'working': 1,
-        'waiting': 1,
-      });
-
-      store.changed();
       await tester.pump(delay);
-      expect(sent, hasLength(2));
-
-      store.rooms = {
-        'room': {'id': 'room', 'threadId': 'room-main'},
-      };
-      feed.last = {
-        'room-main': {
-          'kind': 'options',
-          'card': {'title': 'Private approval request'},
-        },
-      };
-      store.changed();
-      await tester.pump(delay);
-      expect(sent.last.arguments, {
-        'state': 'online',
-        'working': 1,
-        'waiting': 2,
-      });
+      final roster = objects(snapshot['roster']);
+      expect(roster.map((row) => row['name']), [
+        'Work',
+        'Ask',
+        'Ready',
+        'Report',
+      ]);
+      expect(roster.map((row) => row['status']), [
+        'working',
+        'waiting',
+        'ready',
+        'unread',
+      ]);
+      expect(roster.first['target']['thread'], 'active');
 
       store.connected = false;
       store.changed();
       await tester.pump(delay);
-      expect(sent.last.arguments, {
-        'state': 'offline',
-        'working': 0,
-        'waiting': 0,
-      });
-      expect(sent.map((call) => call.method).toSet(), {'publish'});
-      // Let the dropped link's warning delay run out before teardown.
+      expect(snapshot, {'state': 'offline', 'language': 'ko'});
       await tester.pump(Workspace.linkGrace);
     },
   );
+
+  testWidgets('a closed widget request advances to the next open card', (
+    tester,
+  ) async {
+    const channel = MethodChannel('mymaus/homeWidget');
+    const origin = 'https://test.example';
+    const delay = Duration(milliseconds: 250);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    Json snapshot = {};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'subscriptions') {
+        return [
+          {'kind': 'request'},
+          {'kind': 'roster'},
+          {'kind': 'messages', 'origin': origin, 'bot': 'chosen'},
+        ];
+      }
+      snapshot = jsonDecode(call.arguments['snapshot'] as String) as Json;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final store = _WidgetWorkspace()
+      ..starting = false
+      ..connected = true
+      ..current = Connection(Uri.parse(origin), 'QA', 'test')
+      ..bots = {
+        'chosen': {
+          'id': 'chosen',
+          'name': 'Chosen agent',
+          'threadId': 'test-thread',
+          'activity': 'waiting-on-you',
+          'tasks': [
+            {'threadId': 'test-thread', 'updatedAt': 10, 'title': 'Test build'},
+            {'threadId': 'old-thread', 'updatedAt': 5},
+            {'threadId': 'archived', 'updatedAt': 50, 'archivedAt': 60},
+          ],
+        },
+        'other': {
+          'id': 'other',
+          'name': 'Other agent',
+          'threadId': 'other-thread',
+        },
+      };
+    final feed = HomeFeed(store);
+    final widget = HomeWidgetSync(store, feed);
+    addTearDown(store.dispose);
+    addTearDown(feed.dispose);
+    addTearDown(widget.dispose);
+    await tester.pump(delay);
+    await tester.pump(delay);
+    void frame(Json message, {String kind = 'message'}) => store.events.add({
+      'kind': kind,
+      'threadId': 'test-thread',
+      'message': message,
+    });
+    Json card(String id, int at, {bool closed = false}) => {
+      'id': id,
+      'at': at,
+      'kind': 'options',
+      'card': {
+        'title': 'Question',
+        'questionRequest': {
+          'questions': [
+            {'question': 'Question about $id'},
+          ],
+        },
+        if (closed) 'answered': 'answer',
+      },
+    };
+    store.events.add({
+      'kind': 'message',
+      'threadId': 'old-thread',
+      'message': {'id': 'old', 'role': 'bot', 'text': 'Old chat', 'at': 4},
+    });
+    frame({'id': 'user', 'role': 'user', 'text': 'Test the widget', 'at': 1});
+    frame({'id': 'reply', 'role': 'bot', 'text': 'Widget reply', 'at': 2});
+    frame(card('older', 2));
+    frame(card('latest', 3));
+    await tester.pump(delay);
+    expect(snapshot['request']['target']['messageId'], 'latest');
+    expect(snapshot['request']['text'], 'Question about latest');
+    expect(snapshot['request']['name'], 'Chosen agent');
+    final chat = snapshot['chats']['chosen'] as Json;
+    expect(chat['target']['thread'], 'test-thread');
+    expect(chat['title'], 'Test build');
+    expect(chat['messages'], [
+      {'text': 'Test the widget', 'mine': true},
+      {'text': 'Widget reply', 'mine': false},
+    ]);
+    expect(snapshot['chats'].keys, ['chosen']);
+    expect(snapshot['roster'][0]['target']['messageId'], 'latest');
+
+    frame(card('latest', 3, closed: true), kind: 'message.patch');
+    await tester.pump(delay);
+    expect(snapshot['request']['target']['messageId'], 'older');
+
+    store.events.add({
+      'kind': 'message',
+      'threadId': 'old-thread',
+      'message': {
+        'id': 'new',
+        'role': 'user',
+        'text': 'New chat activity',
+        'at': 15,
+      },
+    });
+    await tester.pump(delay);
+    expect(snapshot['chats']['chosen']['target']['thread'], 'old-thread');
+    expect(snapshot['chats']['chosen']['messages'], [
+      {'text': 'New chat activity', 'mine': true},
+    ]);
+    expect(snapshot['request']['target']['messageId'], 'older');
+
+    store.connected = false;
+    store.changed();
+    await tester.pump(delay);
+    expect(snapshot['state'], 'offline');
+    expect(snapshot, isNot(contains('request')));
+    expect(snapshot, isNot(contains('chats')));
+    expect(snapshot, isNot(contains('roster')));
+    await tester.pump(Workspace.linkGrace);
+  });
+
+  testWidgets('pins a selected agent and the chosen roster columns', (
+    tester,
+  ) async {
+    const channel = MethodChannel('mymaus/homeWidget');
+    final pins = <Json>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'installed') return [];
+      expect(call.method, 'pin');
+      pins.add(Map<String, dynamic>.from(call.arguments as Map));
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final store = Workspace()
+      ..current = Connection(Uri.parse('https://test.example'), 'QA', 'test')
+      ..bots = {
+        'test': {'id': 'test', 'name': '테스트 비서', 'threadId': 'chat'},
+      };
+    addTearDown(store.dispose);
+    await tester.pumpWidget(MaterialApp(home: HomeWidgetsPage(store: store)));
+
+    final button = find.widgetWithText(FilledButton, '홈 화면에 추가');
+    await tester.tap(find.text('내 비서'));
+    await tester.pumpAndSettle();
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(430, 700));
+    await tester.pumpAndSettle();
+    expect(find.text('검토 비서'), findsOneWidget);
+    expect(find.text('채용 비서'), findsNothing);
+    await tester.binding.setSurfaceSize(const Size(530, 700));
+    await tester.pumpAndSettle();
+    expect(find.text('기록 비서'), findsOneWidget);
+    expect(find.text('번역 비서'), findsNothing);
+    await tester.tap(find.text('2 × 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('일정 비서'), findsOneWidget);
+    expect(find.text('콘텐츠 비서'), findsNothing);
+    await tester.tap(find.text('3열'));
+    await tester.pumpAndSettle();
+    expect(find.text('응답 필요'), findsOneWidget);
+    expect(find.text('번역 비서'), findsOneWidget);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('최근 채팅'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('테스트 비서').last);
+    await tester.pumpAndSettle();
+    expect(find.text('테스트 끝났어?'), findsOneWidget);
+    expect(find.text('네, 모두 통과했어요.'), findsOneWidget);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(pins, [
+      {'kind': 'roster', 'columns': 3},
+      {'kind': 'messages', 'origin': 'https://test.example', 'bot': 'test'},
+    ]);
+  });
 }

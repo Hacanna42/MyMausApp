@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_marginBottom="3dp"
+    android:layout_weight="1">
+
+    <TextView
+        android:id="@+id/widget_bubble_theirs"
+        style="@style/HomeWidgetText"
+        android:layout_width="wrap_content"
+        android:layout_gravity="start|center_vertical"
+        android:background="@drawable/home_widget_chat_bubble"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_bubble_mine"
+        style="@style/HomeWidgetText"
+        android:layout_width="wrap_content"
+        android:layout_gravity="end|center_vertical"
+        android:background="@drawable/home_widget_action"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp"
+        android:visibility="gone" />
+</FrameLayout>

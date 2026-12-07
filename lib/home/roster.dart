@@ -332,7 +332,11 @@ enum UpdateKind { needsYou, working, toReview }
 
 /// Titles the server puts on every approval and question card. Beside the
 /// update's own label they say nothing new.
-const _fixedCardTitles = {'Approval needed', 'Your bot has a question'};
+const _fixedCardTitles = {
+  'Approval needed',
+  'Your bot has a question',
+  '승인 요청',
+};
 
 class RosterUpdate {
   const RosterUpdate(this.kind, this.row);
@@ -517,6 +521,8 @@ class Roster {
   ];
 
   late final attention = _rows.where((row) => row.needsYou).toList();
+
+  Iterable<RosterRow> get conversations => _rows;
 
   List<String> sectionNames(List<String> ordered) {
     final names = <String>[...ordered];

@@ -9,6 +9,7 @@ import '../features/apps.dart';
 import '../features/memory.dart';
 import '../features/routines.dart';
 import '../home/home_kit.dart';
+import '../home/home_widget.dart';
 import '../notifications.dart';
 import '../protocol.dart';
 import '../section_tabs.dart';
@@ -346,6 +347,13 @@ class _SettingsPageState extends State<SettingsPage> {
               choices: {for (final view in HomeView.values) view: view.label},
               onChanged: settings.setHomeView,
             ),
+            if (defaultTargetPlatform == TargetPlatform.android)
+              ListTile(
+                leading: const Icon(Icons.widgets_outlined),
+                title: Text(tr('홈 화면 위젯', 'Home screen widgets')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _push(context, HomeWidgetsPage(store: store)),
+              ),
             _DisplayChoice(
               icon: Icons.format_line_spacing,
               title: tr('목록·대화 간격', 'List and chat spacing'),

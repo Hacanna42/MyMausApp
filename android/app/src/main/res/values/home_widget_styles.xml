@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="home_widget_two_column_card" type="layout">@layout/home_widget_card</item>
+    <item name="home_widget_three_column_card" type="layout">@layout/home_widget_card</item>
+    <item name="home_widget_four_column_card" type="layout">@layout/home_widget_card</item>
+    <item name="home_widget_five_column_card" type="layout">@layout/home_widget_card</item>
+    <item name="home_widget_six_column_card" type="layout">@layout/home_widget_card</item>
+    <item name="home_widget_seven_column_card" type="layout">@layout/home_widget_card</item>
+    <item name="home_widget_eight_column_card" type="layout">@layout/home_widget_card</item>
+
+    <style name="HomeWidgetText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+</resources>
