@@ -254,6 +254,11 @@ internal class HomeWidgetViews(
             headerAvatar(views, data)
         }
 
+        val footerLabel = when {
+            status != null && state != "" -> R.string.home_widget_check_link
+            target != null && height >= 127 -> R.string.home_widget_open_chat
+            else -> null
+        }
         val messages = data?.optJSONArray("messages")
         if (messages == null || messages.length() == 0) {
             val fallback = status ?: text(when {
@@ -263,12 +268,32 @@ internal class HomeWidgetViews(
             })
             empty(views, fallback)
         } else {
-            val capacity = when {
-                width < 220 -> 2
+            val compact = width < 220
+            val textSize = config.optInt("chatTextSize").takeIf { it in widgetChatTextSizes }
+                ?: if (compact) 14 else 17
+            val limit = config.optInt("chatMessageLimit").takeIf { it in widgetChatMessageLimits } ?: 6
+            val layoutCapacity = when {
                 !tall -> 2
                 height < 310 -> 4
                 else -> 6
             }
+            // A weighted row still needs enough room for one line and its padding.
+            // Keep the newest messages when a larger font or a shorter widget fits fewer rows.
+            fun lineHeight(size: Int): Float {
+                val metrics = context.resources.displayMetrics
+                val pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size.toFloat(), metrics)
+                return pixels / metrics.density * 1.22f
+            }
+            val headerHeight = if (tall) {
+                40 + lineHeight(13) + if (threadTitle == null) 0f else 4 + lineHeight(11)
+            } else {
+                maxOf(28f, lineHeight(13))
+            }
+            val footerHeight = if (footerLabel == null) 0f else 5 + maxOf(23f, lineHeight(12))
+            val bodyPadding = if (height < 124) 3 else 6
+            val messageSpace = height - inset * 2 - headerHeight - footerHeight - bodyPadding
+            val fit = (messageSpace / (lineHeight(textSize) + 11)).toInt().coerceAtLeast(1)
+            val capacity = minOf(layoutCapacity, limit, fit)
             for (index in (messages.length() - capacity).coerceAtLeast(0) until messages.length()) {
                 val message = messages.optJSONObject(index) ?: continue
                 val mine = message.optBoolean("mine")
@@ -278,17 +303,14 @@ internal class HomeWidgetViews(
                     setTextViewText(bubbleId, message.optString("text"))
                     setTextColor(bubbleId, if (mine) myBubbleInk else ink)
                     tint(bubbleId, if (mine) myBubble else bubble)
-                    setInt(bubbleId, "setMaxWidth", dp(((width - inset * 2) * if (width < 220) .94 else .85).roundToInt()))
-                    setTextViewTextSize(bubbleId, TypedValue.COMPLEX_UNIT_SP, if (width < 220) 11f else 13f)
+                    setInt(bubbleId, "setMaxWidth", dp(((width - inset * 2) * if (compact) .94 else .85).roundToInt()))
+                    setTextViewTextSize(bubbleId, TypedValue.COMPLEX_UNIT_SP, textSize.toFloat())
                     // Let the entire bubble open the same conversation as the header.
                     setOnClickPendingIntent(bubbleId, tap)
                 })
             }
         }
-        when {
-            status != null && state != "" -> footer(views, R.string.home_widget_check_link, tap, primary = false)
-            target != null && height >= 127 -> footer(views, R.string.home_widget_open_chat, tap, primary = false)
-        }
+        if (footerLabel != null) footer(views, footerLabel, tap, primary = false)
     }
 
     private fun request(views: RemoteViews, width: Int, height: Int) {

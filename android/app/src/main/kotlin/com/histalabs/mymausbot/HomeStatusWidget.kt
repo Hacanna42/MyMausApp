@@ -19,6 +19,9 @@ import java.util.UUID
 import org.json.JSONException
 import org.json.JSONObject
 
+internal val widgetChatTextSizes = 11..22
+internal val widgetChatMessageLimits = setOf(2, 4, 6)
+
 // Retain the three base components so the launcher can update existing instances.
 private enum class WidgetKind(
     val key: String,
@@ -284,6 +287,8 @@ open class HomeStatusWidget : AppWidgetProvider() {
             if (kind == WidgetKind.CHAT) {
                 config?.optString("origin")?.takeIf(String::isNotEmpty)?.let { put("origin", it) }
                 config?.optString("bot")?.takeIf(String::isNotEmpty)?.let { put("bot", it) }
+                config?.optInt("chatTextSize")?.takeIf { it in widgetChatTextSizes }?.let { put("chatTextSize", it) }
+                config?.optInt("chatMessageLimit")?.takeIf { it in widgetChatMessageLimits }?.let { put("chatMessageLimit", it) }
             }
         }
 
@@ -298,7 +303,12 @@ open class HomeStatusWidget : AppWidgetProvider() {
                 WidgetKind.CHAT -> {
                     val origin = (input["origin"] as? String)?.takeIf(String::isNotBlank) ?: return null
                     val bot = (input["bot"] as? String)?.takeIf(String::isNotBlank) ?: return null
+                    val textSize = input["chatTextSize"]
+                    val messageLimit = input["chatMessageLimit"]
+                    if (textSize != null && (textSize !is Int || textSize !in widgetChatTextSizes)) return null
+                    if (messageLimit != null && (messageLimit !is Int || messageLimit !in widgetChatMessageLimits)) return null
                     JSONObject().put("origin", origin).put("bot", bot)
+                        .put("chatTextSize", textSize).put("chatMessageLimit", messageLimit)
                 }
                 WidgetKind.REQUEST -> JSONObject()
             }

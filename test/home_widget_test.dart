@@ -282,14 +282,34 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('테스트 비서').last);
     await tester.pumpAndSettle();
-    expect(find.text('테스트 끝났어?'), findsOneWidget);
-    expect(find.text('네, 모두 통과했어요.'), findsOneWidget);
+    final sample = find.text('네, 모두 통과했어요.');
+    final fontSlider = find.byType(Slider);
+    expect(tester.widget<Slider>(fontSlider).value, 17);
+    await tester.tap(find.text('2 × 2'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(fontSlider).value, 14);
+    tester.widget<Slider>(fontSlider).onChanged!(20);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(sample, 130);
+    expect(tester.widget<Text>(sample).style?.fontSize, 20);
+    final limitPicker = find.byType(DropdownButtonFormField<int>);
+    await tester.ensureVisible(limitPicker);
+    await tester.tap(limitPicker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2개').last);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(pins, [
       {'kind': 'roster', 'columns': 3},
-      {'kind': 'messages', 'origin': 'https://test.example', 'bot': 'test'},
+      {
+        'kind': 'messages',
+        'origin': 'https://test.example',
+        'bot': 'test',
+        'chatTextSize': 20,
+        'chatMessageLimit': 2,
+      },
     ]);
   });
 }

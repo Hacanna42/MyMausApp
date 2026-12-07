@@ -12,6 +12,12 @@ import 'home_widget_sync.dart';
 
 export 'home_widget_sync.dart' show HomeWidgetSync, homeWidgetThreads;
 
+const _minChatTextSize = 11;
+const _maxChatTextSize = 22;
+const _chatMessageLimits = [2, 4, 6];
+
+int _defaultChatTextSize(bool compact) => compact ? 14 : 17;
+
 enum _WidgetKind {
   roster('내 비서', 'My agents'),
   messages('최근 채팅', 'Recent chat'),
@@ -198,19 +204,38 @@ class _WidgetSetupPageState extends State<_WidgetSetupPage> {
   late var _columns = widget.current?['columns'] == 3 ? 3 : 2;
   late var _bot = field(widget.current, 'bot');
   late var _origin = field(widget.current, 'origin');
+  late int? _chatTextSize = switch (widget.current?['chatTextSize']) {
+    final int size when size >= _minChatTextSize && size <= _maxChatTextSize =>
+      size,
+    _ => null,
+  };
+  late int? _chatMessageLimit = switch (widget.current?['chatMessageLimit']) {
+    final int limit when _chatMessageLimits.contains(limit) => limit,
+    _ => null,
+  };
   bool _compact = false;
   bool _saving = false;
 
   bool get _chat => widget.kind == _WidgetKind.messages;
 
+  bool _canSave(Json? agent) =>
+      !_chat ||
+      agent != null ||
+      (widget.id != null && _bot != null && _origin != null);
+
   Future<void> _save(Json? agent) async {
-    if (_saving || (_chat && agent == null)) return;
+    if (_saving || !_canSave(agent)) return;
     setState(() => _saving = true);
     final config = {
       'kind': widget.kind.name,
       'id': ?widget.id,
       if (widget.kind == _WidgetKind.roster) 'columns': _columns,
-      if (_chat) ...{'bot': field(agent, 'id'), 'origin': _origin},
+      if (_chat) ...{
+        'bot': _bot,
+        'origin': _origin,
+        'chatTextSize': ?_chatTextSize,
+        'chatMessageLimit': ?_chatMessageLimit,
+      },
     };
     try {
       if (widget.id != null) {
@@ -344,6 +369,58 @@ class _WidgetSetupPageState extends State<_WidgetSetupPage> {
                           setState(() => _compact = value.single),
                     ),
                     const SizedBox(height: 8),
+                    if (_chat) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(tr('말풍선 글자 크기', 'Message text size')),
+                          ),
+                          Text(
+                            '${_chatTextSize ?? _defaultChatTextSize(_compact)} sp',
+                          ),
+                          if (_chatTextSize != null)
+                            TextButton(
+                              onPressed: () =>
+                                  setState(() => _chatTextSize = null),
+                              child: Text(tr('기본값', 'Reset')),
+                            ),
+                        ],
+                      ),
+                      Slider(
+                        min: _minChatTextSize.toDouble(),
+                        max: _maxChatTextSize.toDouble(),
+                        divisions: _maxChatTextSize - _minChatTextSize,
+                        value: (_chatTextSize ?? _defaultChatTextSize(_compact))
+                            .toDouble(),
+                        semanticFormatterCallback: (value) => tr(
+                          '${value.round()} 포인트',
+                          '${value.round()} points',
+                        ),
+                        onChanged: (value) =>
+                            setState(() => _chatTextSize = value.round()),
+                      ),
+                      DropdownButtonFormField<int>(
+                        initialValue: _chatMessageLimit ?? 0,
+                        decoration: InputDecoration(
+                          labelText: tr('최대 메시지 수', 'Maximum messages'),
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: 0,
+                            child: Text(tr('자동', 'Automatic')),
+                          ),
+                          for (final limit in _chatMessageLimits)
+                            DropdownMenuItem(
+                              value: limit,
+                              child: Text(tr('$limit개', '$limit messages')),
+                            ),
+                        ],
+                        onChanged: (limit) => setState(
+                          () => _chatMessageLimit = limit == 0 ? null : limit,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: SizedBox(
@@ -356,6 +433,8 @@ class _WidgetSetupPageState extends State<_WidgetSetupPage> {
                             width: constraints.maxWidth,
                             store: store,
                             bot: bot,
+                            chatTextSize: _chatTextSize,
+                            chatMessageLimit: _chatMessageLimit,
                           ),
                         ),
                       ),
@@ -378,7 +457,7 @@ class _WidgetSetupPageState extends State<_WidgetSetupPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 child: FilledButton(
-                  onPressed: _saving || (_chat && bot == null)
+                  onPressed: _saving || !_canSave(bot)
                       ? null
                       : () => _save(bot),
                   child: Text(
@@ -404,6 +483,8 @@ class _WidgetPreview extends StatelessWidget {
     required this.width,
     required this.store,
     this.bot,
+    this.chatTextSize,
+    this.chatMessageLimit,
   });
 
   final _WidgetKind kind;
@@ -412,6 +493,8 @@ class _WidgetPreview extends StatelessWidget {
   final double width;
   final Workspace store;
   final Json? bot;
+  final int? chatTextSize;
+  final int? chatMessageLimit;
 
   @override
   Widget build(BuildContext context) {
@@ -434,6 +517,8 @@ class _WidgetPreview extends StatelessWidget {
     final rosterColumns = ((width - 2 * rosterInset) ~/ 108).clamp(columns, 8);
     final name = field(bot, 'name') ?? tr('개발 비서', 'Dev agent');
     final arrow = Icon(Icons.chevron_right, size: 15, color: muted);
+    final messageSize = (chatTextSize ?? _defaultChatTextSize(compact))
+        .toDouble();
 
     Widget label(
       String value, {
@@ -610,6 +695,8 @@ class _WidgetPreview extends StatelessWidget {
         (tr('테스트 끝났어?', 'Are the tests done?'), true),
         (tr('네, 모두 통과했어요.', 'Yes, they all passed.'), false),
       ];
+      final capacity = compact ? 2 : 4;
+      final count = (chatMessageLimit ?? capacity).clamp(0, capacity);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,
@@ -622,7 +709,7 @@ class _WidgetPreview extends StatelessWidget {
                 color: muted,
               ),
             ),
-          for (final (text, mine) in compact ? messages.skip(2) : messages)
+          for (final (text, mine) in messages.skip(messages.length - count))
             Expanded(
               child: FractionallySizedBox(
                 alignment: mine
@@ -647,7 +734,7 @@ class _WidgetPreview extends StatelessWidget {
                         ),
                         child: label(
                           text,
-                          size: compact ? 11 : 13,
+                          size: messageSize,
                           color: bubble.text,
                         ),
                       );
@@ -717,7 +804,8 @@ class _WidgetPreview extends StatelessWidget {
     final height = switch (kind) {
       _WidgetKind.roster => compact ? 210.0 : 268.0,
       _WidgetKind.request => compact ? 134.0 : 172.0,
-      _WidgetKind.messages => compact ? 134.0 : 268.0,
+      _WidgetKind.messages =>
+        compact ? 134.0 + (messageSize - 14).clamp(0.0, 8.0) * 3 : 268.0,
     };
     final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
     final header = Row(
