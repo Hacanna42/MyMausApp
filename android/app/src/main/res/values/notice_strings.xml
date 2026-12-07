@@ -16,7 +16,6 @@
     <string name="notice_hidden">You have a new notification.</string>
     <string name="notice_answer">Reply</string>
     <string name="notice_answer_hint">Type a reply</string>
-    <string name="notice_more_choices">More choices</string>
     <string name="notice_choose">Choose options</string>
     <string name="notice_submit_choices">Send answer</string>
     <string name="notice_open_question">Open question</string>

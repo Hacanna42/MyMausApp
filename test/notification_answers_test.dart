@@ -77,6 +77,7 @@ class _Api extends MausApi {
   Json response = {'outcome': 'answered'};
   String thread = 'conversation-1';
   Map<String, String>? readQuery;
+  bool readFails = false;
 
   @override
   Future<Json> call(
@@ -89,6 +90,7 @@ class _Api extends MausApi {
     if (method == 'GET') {
       expect(path, '/api/threads/$thread/messages');
       readQuery = query;
+      if (readFails) throw StateError('Transcript unavailable');
       return {
         'messages': [row, ?additional],
       };
@@ -102,6 +104,42 @@ class _Api extends MausApi {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const notice = {'kind': 'question', 'at': 1100, 'body': summary};
+
+  test(
+    'matches choices from the live card when the transcript is unavailable',
+    () async {
+      final api = _Api()..readFails = true;
+      addTearDown(api.close);
+      final live = questionWithChoices(['현지 음식', '건물과 풍경', '쇼핑', '박물관']);
+      final notification = {...notice, 'threadId': api.thread};
+      final reply = await notificationRequest(
+        api,
+        notification,
+        liveQuestions: [live],
+      );
+      expect(reply?['choices'], ['현지 음식', '건물과 풍경', '쇼핑', '박물관']);
+      expect(await notificationRequest(api, notification), isNull);
+
+      api.readFails = false;
+      api.row = {
+        ...live,
+        'card': {...object(live['card'])!, 'answered': 'answer'},
+      };
+      expect(
+        await notificationRequest(api, notification, liveQuestions: [live]),
+        isNull,
+      );
+    },
+  );
+
+  test('matches a plain notification preview against a Markdown question', () {
+    final row = {
+      ...question,
+      'card': {...object(question['card'])!, 'subtitle': '**$summary**'},
+    };
+    expect(inlineQuestion(notice, [row])?['messageId'], 'message-1');
+    expect(inlineQuestion(notice, [question, row]), isNull);
+  });
 
   test('widget sends selected choices and rejects a changed request', () async {
     final api = _Api()

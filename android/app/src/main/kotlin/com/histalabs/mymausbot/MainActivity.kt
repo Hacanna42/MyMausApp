@@ -178,7 +178,13 @@ class MainActivity : FlutterActivity() {
                 if (data["review"] == true) builder.addAction(Notification.Action.Builder(
                     android.R.drawable.ic_dialog_info, context.getString(R.string.notice_review), open
                 ).build())
-                if (reply != null) addQuestionActions(context, builder, data, reply, tag, open)
+                if (reply != null) {
+                    addQuestionActions(context, builder, data, reply, tag, open)
+                } else if (data["questionReview"] == true) {
+                    builder.addAction(Notification.Action.Builder(
+                        android.R.drawable.ic_dialog_info, context.getString(R.string.notice_open_question), open
+                    ).build())
+                }
                 val approval = data["approval"] as? Map<*, *>
                 if (approval != null) addApprovalActions(context, builder, data, approval, tag)
             }
@@ -256,8 +262,7 @@ class MainActivity : FlutterActivity() {
             }
             val choices = (reply["choices"] as? List<*>)?.filterIsInstance<String>()
             val multiple = reply["choiceOrder"] is String
-            val overflow = (choices?.size ?: 0) > 3
-            val visibleChoices = if (multiple) emptyList() else choices.orEmpty().take(if (overflow) 2 else 3)
+            val visibleChoices = if (multiple) emptyList() else choices.orEmpty().take(3)
             val whitespace = Regex("\\s+")
             val labels = visibleChoices.map { it.trim().replace(whitespace, " ") }
             val showChoiceList = labels.any { it.codePointCount(0, it.length) > 12 }
@@ -274,7 +279,7 @@ class MainActivity : FlutterActivity() {
                 builder.addAction(Notification.Action.Builder(
                     android.R.drawable.ic_dialog_info, context.getString(R.string.notice_open_question), open
                 ).build())
-            } else if (multiple || overflow) {
+            } else if (multiple) {
                 val picker = Intent(context, NotificationChoicesActivity::class.java).apply {
                     this.data = Uri.Builder().scheme("mymaus-notice").authority("choices")
                         .appendPath(noticeId).build()
@@ -284,12 +289,11 @@ class MainActivity : FlutterActivity() {
                     }
                     putStringArrayListExtra(NotificationChoicesActivity.OPTIONS, ArrayList(choices))
                     putExtra(NotificationChoicesActivity.PROMPT, data["body"] as? String)
-                    if (multiple) putExtra("choiceOrder", reply["choiceOrder"] as String)
+                    putExtra("choiceOrder", reply["choiceOrder"] as String)
                 }
                 val pending = PendingIntent.getActivity(context, 0, picker,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                val label = if (multiple) R.string.notice_choose else R.string.notice_more_choices
-                val action = Notification.Action.Builder(android.R.drawable.ic_menu_send, context.getString(label), pending)
+                val action = Notification.Action.Builder(android.R.drawable.ic_menu_send, context.getString(R.string.notice_choose), pending)
                 if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
                 builder.addAction(action.build())
             } else if (visibleChoices.size < 3 && reply["freeText"] == true) {

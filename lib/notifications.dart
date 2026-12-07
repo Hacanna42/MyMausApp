@@ -111,6 +111,7 @@ class LiveNotifications {
     Connection connection,
     AppSettings settings, {
     MausApi? requestApi,
+    List<Json> liveQuestions = const [],
     Future<Uint8List?> Function(String botId)? avatar,
     String? Function(String groupId)? roomName,
   }) async {
@@ -179,7 +180,11 @@ class LiveNotifications {
     if (headline == null) return;
     final requestFuture =
         requestApi != null && (kind == 'approval' || kind == 'question')
-        ? notificationRequest(requestApi, notification)
+        ? notificationRequest(
+            requestApi,
+            notification,
+            liveQuestions: liveQuestions,
+          )
         : null;
     // The bot's name leads, with its room when it speaks in one; a plain
     // reply needs no other words, and other events say what happened under
@@ -228,6 +233,7 @@ class LiveNotifications {
         'bot': ?bot,
         'group': ?group,
         if (kind == 'question' && inlineRequest != null) 'reply': inlineRequest,
+        if (kind == 'question' && inlineRequest == null) 'questionReview': true,
         if (kind == 'approval' && inlineRequest != null)
           'approval': inlineRequest,
         if (kind == 'approval' && inlineRequest == null) 'review': true,

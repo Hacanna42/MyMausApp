@@ -147,6 +147,8 @@ class _DashboardState extends State<Dashboard> {
   late final StreamSubscription<Uri> _links;
   late final StreamSubscription<SharedPayload> _shares;
   late final StreamSubscription<Json> _notices;
+  final _liveQuestionCards = <(String, String), Json>{};
+  Connection? _noticeConnection;
   Json? _notificationTarget;
   bool _reportedWidgetOffline = false;
   bool _openingNotification = false;
@@ -189,25 +191,7 @@ class _DashboardState extends State<Dashboard> {
         if (mounted && target != null) _receiveNotification(target);
       }),
     );
-    _notices = store.frames.where((frame) => frame['kind'] == 'notify').listen((
-      frame,
-    ) {
-      if (!mounted) return;
-      final settings = AppSettings.maybeOf(context);
-      final connection = store.current;
-      if (settings?.loaded == true && connection != null) {
-        unawaited(
-          LiveNotifications.show(
-            frame,
-            connection,
-            settings!,
-            requestApi: store.api,
-            avatar: _noticeAvatar,
-            roomName: (group) => field(store.rooms[group], 'name'),
-          ),
-        );
-      }
-    });
+    _notices = store.frames.listen(_onNotificationFrame);
     _links = AppLinks().uriLinkStream.listen((uri) {
       if (uri.scheme == 'openmausbot' && uri.host == 'pair') {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -225,6 +209,52 @@ class _DashboardState extends State<Dashboard> {
           .then((_) => _share(payload))
           .catchError((Object _) {});
     });
+  }
+
+  void _onNotificationFrame(Json frame) {
+    if (!mounted) return;
+    final connection = store.current;
+    if (_noticeConnection != connection) {
+      _liveQuestionCards.clear();
+      _noticeConnection = connection;
+    }
+    if (connection == null) return;
+    if (frame['kind'] == 'message' || frame['kind'] == 'message.patch') {
+      final row = object(frame['message']);
+      final thread = field(frame, 'threadId');
+      final id = field(row, 'id');
+      if (thread != null && id != null) {
+        final key = (thread, id);
+        if (object(row?['card'])?['requestType'] == 'question') {
+          _liveQuestionCards[key] = row!;
+          if (_liveQuestionCards.length > 40) {
+            _liveQuestionCards.remove(_liveQuestionCards.keys.first);
+          }
+        } else {
+          _liveQuestionCards.remove(key);
+        }
+      }
+      return;
+    }
+    if (frame['kind'] != 'notify') return;
+    final settings = AppSettings.maybeOf(context);
+    if (settings?.loaded != true) return;
+    final notification = object(frame['notification']);
+    unawaited(
+      LiveNotifications.show(
+        frame,
+        connection,
+        settings!,
+        requestApi: store.api,
+        liveQuestions: [
+          if (notification?['kind'] == 'question')
+            for (final entry in _liveQuestionCards.entries)
+              if (entry.key.$1 == notification?['threadId']) entry.value,
+        ],
+        avatar: _noticeAvatar,
+        roomName: (group) => field(store.rooms[group], 'name'),
+      ),
+    );
   }
 
   @override

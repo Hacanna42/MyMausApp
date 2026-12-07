@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'chat/cards_approval.dart';
 import 'chat/cards_kit.dart' show words;
 import 'chat/cards_question.dart';
+import 'chat/transcript.dart' show plainText;
 import 'protocol.dart';
 
 Json? _questionCard(Json? row) {
@@ -138,19 +139,27 @@ Future<List<Json>> _readRequestMessages(
   return objects(transcript['messages']);
 }
 
-Future<Json?> notificationRequest(MausApi api, Json notification) async {
+Future<Json?> notificationRequest(
+  MausApi api,
+  Json notification, {
+  List<Json> liveQuestions = const [],
+}) async {
   final thread = words(notification, 'threadId');
   if (thread == null) return null;
-  try {
-    final messages = await _readRequestMessages(api, thread);
-    return switch (notification['kind']) {
-      'approval' => inlineApproval(notification, messages),
-      'question' => inlineQuestion(notification, messages),
-      _ => null,
+  final messages = await _readRequestMessages(
+    api,
+    thread,
+  ).catchError((Object _) => <Json>[]);
+  if (notification['kind'] == 'question') {
+    // The live stream can deliver the card before a transcript fetch returns
+    // it. Prefer the fetched row when both sources have the same message.
+    final byId = {
+      for (final row in liveQuestions) ?field(row, 'id'): row,
+      for (final row in messages) ?field(row, 'id'): row,
     };
-  } catch (_) {
-    return null;
+    return inlineQuestion(notification, byId.values.toList());
   }
+  return inlineApproval(notification, messages);
 }
 
 enum NotificationDecision { sent, closed, failed }
@@ -370,12 +379,15 @@ Json? inlineQuestion(Json notification, List<Json> messages) {
 }
 
 bool _questionPreviewMatches(Json card, String body) {
-  final summary = _singleLine(field(card, 'subtitle') ?? '');
-  if (body == summary) return true;
+  final subtitle = field(card, 'subtitle') ?? '';
+  final summary = _singleLine(subtitle);
+  final preview = _singleLine(plainText(subtitle));
+  if (body == summary || body == preview) return true;
   // The desktop shortens long question previews to around 140 characters.
   return body.length >= 130 &&
       body.endsWith('…') &&
-      summary.startsWith(body.substring(0, body.length - 1));
+      (summary.startsWith(body.substring(0, body.length - 1)) ||
+          preview.startsWith(body.substring(0, body.length - 1)));
 }
 
 List<String>? _pickedAnswers(_QuestionInput input, Json target, String? typed) {
