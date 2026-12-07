@@ -129,6 +129,7 @@ class LiveNotifications {
     }
 
     final kind = field(notification, 'kind');
+    final question = kind == 'question';
     final routine =
         notification['routine'] == true ||
         kind == 'routine-failed' ||
@@ -144,10 +145,7 @@ class LiveNotifications {
         '승인이 필요해요',
         'Waiting for your OK',
       ),
-      'question' when settings.notifyBlocking => tr(
-        '질문에 답해 주세요',
-        'Answer a question',
-      ),
+      'question' when settings.notifyBlocking => tr('비서', 'Agent'),
       'sign-in' when settings.notifyBlocking => tr(
         '로그인이 필요해요',
         'Wants you to sign in',
@@ -178,8 +176,7 @@ class LiveNotifications {
       _ => null,
     };
     if (headline == null) return;
-    final requestFuture =
-        requestApi != null && (kind == 'approval' || kind == 'question')
+    final requestFuture = requestApi != null && (kind == 'approval' || question)
         ? notificationRequest(
             requestApi,
             notification,
@@ -194,16 +191,18 @@ class LiveNotifications {
         ? null
         : _notificationLine(roomName(group), 40);
     final name = speaker == null || room == null ? speaker : '$speaker · $room';
+    final title = question
+        ? '[CONFIRM] - ${speaker ?? headline}'
+        : name ?? headline;
     final detail = _notificationLine(
       _withoutTags(field(notification, 'body')),
       240,
     );
-    final preview = request ? null : detail;
     final plainReply = kind == 'done' && !routine;
-    final body = kind == 'approval'
+    final body = question || !request
+        ? detail
+        : kind == 'approval'
         ? detail ?? headline
-        : !request
-        ? preview
         : name == null
         ? detail
         : detail == null
@@ -219,7 +218,7 @@ class LiveNotifications {
     try {
       await _channel.invokeMethod<void>('show', {
         'id': id,
-        'title': name ?? headline,
+        'title': title,
         'channel': request
             ? 'request'
             : routine
@@ -232,8 +231,8 @@ class LiveNotifications {
         'thread': thread,
         'bot': ?bot,
         'group': ?group,
-        if (kind == 'question' && inlineRequest != null) 'reply': inlineRequest,
-        if (kind == 'question' && inlineRequest == null) 'questionReview': true,
+        if (question && inlineRequest != null) 'reply': inlineRequest,
+        if (question && inlineRequest == null) 'questionReview': true,
         if (kind == 'approval' && inlineRequest != null)
           'approval': inlineRequest,
         if (kind == 'approval' && inlineRequest == null) 'review': true,

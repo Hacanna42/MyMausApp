@@ -19,11 +19,15 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -132,6 +136,13 @@ class MainActivity : FlutterActivity() {
             status: String? = null, opensChat: Boolean = true, timeoutMillis: Long? = null
         ) {
             val title = data["title"] as? String ?: return
+            val reply = data["reply"] as? Map<*, *>
+            val questionReview = data["questionReview"] == true
+            val displayTitle = if (reply != null || questionReview) {
+                SpannableString(title).apply {
+                    setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            } else title
             val kind = if (status != null) "work" else data["channel"] as? String ?: "chat"
             val (channelId, channelName, importance) = when (kind) {
                 "work" -> Triple(WORK_CHANNEL, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_LOW)
@@ -162,7 +173,6 @@ class MainActivity : FlutterActivity() {
             if (body != null) builder.setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             if (status != null) builder.setContentText(status).setOngoing(true)
             if (opensChat) {
-                val reply = data["reply"] as? Map<*, *>
                 val launch = Intent(context, MainActivity::class.java).apply {
                     action = OPEN_CHAT
                     this.data = Uri.Builder().scheme("mymaus-notice").authority("chat")
@@ -180,7 +190,7 @@ class MainActivity : FlutterActivity() {
                 ).build())
                 if (reply != null) {
                     addQuestionActions(context, builder, data, reply, tag, open)
-                } else if (data["questionReview"] == true) {
+                } else if (questionReview) {
                     builder.addAction(Notification.Action.Builder(
                         android.R.drawable.ic_dialog_info, context.getString(R.string.notice_open_question), open
                     ).build())
@@ -195,7 +205,7 @@ class MainActivity : FlutterActivity() {
             manager.notify(tag, 0, builder
                 .setSmallIcon(R.drawable.mymaus_status_icon)
                 .setColor(BRAND_COLOR)
-                .setContentTitle(title)
+                .setContentTitle(displayTitle)
                 .setCategory(when (kind) {
                     "request" -> Notification.CATEGORY_REMINDER
                     "routine", "work" -> Notification.CATEGORY_STATUS

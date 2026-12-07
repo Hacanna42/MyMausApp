@@ -277,11 +277,13 @@ void main() {
             '<attached-image path="/a/2.png" />\n<attached-file pa',
       );
       await send('sign-in', body: '', group: 'room-1');
+      await send('question', body: '어떤 색을 고를까요?', group: 'room-1');
       expect(messages.map((row) => row['channel']), [
         'request',
         'chat',
         'routine',
         'chat',
+        'request',
         'request',
       ]);
       expect(
@@ -300,6 +302,10 @@ void main() {
       expect(messages[4]['title'], 'QA Echo · 여행 준비');
       expect(messages[4]['body'], '로그인이 필요해요');
       expect(messages[4].containsKey('avatar'), isFalse);
+      expect(messages[5]['title'], '[CONFIRM] - QA Echo');
+      expect(messages[5]['body'], '어떤 색을 고를까요?');
+      expect(messages[5]['questionReview'], isTrue);
+      expect(messages[5].containsKey('sender'), isFalse);
     },
   );
 
