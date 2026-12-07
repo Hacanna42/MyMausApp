@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../app_language.dart';
@@ -10,6 +12,7 @@ import 'message_row.dart' show senderName;
 
 /// The lead-in the computer's own question card puts on an answer.
 const answerPreamble = 'The user answered your questions.';
+const _jsonAnswersPrefix = '$answerPreamble\n\nAnswers (JSON):\n';
 
 typedef AskOption = ({String label, String? description});
 typedef AskQuestion = ({
@@ -40,23 +43,50 @@ String formatQuestionAnswers(
   List<AskQuestion> questions,
   List<List<String>> answers,
 ) {
-  final blocks = <String>[];
+  final pairs = <List<String>>[];
   for (var index = 0; index < questions.length; index++) {
     final picked = (index < answers.length ? answers[index] : const <String>[])
         .map((value) => value.trim())
         .where((value) => value.isNotEmpty)
         .toList();
     if (picked.isEmpty) continue;
-    blocks.add('Q: ${questions[index].question}\nA: ${picked.join(', ')}');
+    pairs.add([questions[index].question, picked.join(', ')]);
   }
-  if (blocks.isEmpty) return '';
-  return '$answerPreamble\n\n${blocks.join('\n\n')}';
+  if (pairs.isEmpty) return '';
+  if (pairs.any(
+    (pair) => pair.any((value) => value.contains(RegExp(r'[\r\n]'))),
+  )) {
+    return '$_jsonAnswersPrefix${jsonEncode(pairs)}';
+  }
+  return '$answerPreamble\n\n${_answerBlocks(pairs)}';
 }
 
-String answerWithoutPreamble(String answer) =>
-    answer.startsWith('$answerPreamble\n\n')
-    ? answer.substring(answerPreamble.length + 2)
-    : answer;
+String _answerBlocks(List<List<String>> pairs) =>
+    pairs.map((pair) => 'Q: ${pair[0]}\nA: ${pair[1]}').join('\n\n');
+
+String answerWithoutPreamble(String answer) {
+  if (answer.startsWith(_jsonAnswersPrefix)) {
+    try {
+      final decoded = jsonDecode(answer.substring(_jsonAnswersPrefix.length));
+      if (decoded is List &&
+          decoded.every(
+            (pair) =>
+                pair is List &&
+                pair.length == 2 &&
+                pair.every((value) => value is String),
+          )) {
+        return _answerBlocks([
+          for (final pair in decoded) (pair as List).cast<String>(),
+        ]);
+      }
+    } on FormatException {
+      // An older or malformed payload can still be shown as plain text.
+    }
+  }
+  return answer.startsWith('$answerPreamble\n\n')
+      ? answer.substring(answerPreamble.length + 2)
+      : answer;
+}
 
 /// A provider's structured question set: one tab per question, pick one or
 /// many, or answer in words.

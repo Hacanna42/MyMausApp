@@ -418,75 +418,26 @@ List<String>? _pickedAnswers(_QuestionInput input, Json target, String? typed) {
   ];
 }
 
-Future<NotificationDecision> submitWatchInstruction(
-  MausApi api,
-  Json target, {
-  required bool Function() isCurrent,
-}) async {
-  final thread = words(target, 'thread');
-  final group = words(target, 'group');
-  final owner = group ?? words(target, 'bot');
-  final messageId = words(target, 'messageId');
-  final sendId = words(target, 'sendId');
-  final instruction = field(target, 'text');
+List<String>? _notificationAnswers(_QuestionInput input, Json target) {
+  final text = field(target, 'answer')?.trim();
   final deviceLocked = target['deviceLocked'];
-  if (!isCurrent() ||
-      thread == null ||
-      owner == null ||
-      messageId == null ||
-      sendId == null ||
-      instruction == null ||
-      instruction.trim().isEmpty ||
-      deviceLocked is! bool ||
-      instruction.length > 2000) {
-    return NotificationDecision.failed;
+  if (deviceLocked is! bool) return _pickedAnswers(input, target, text);
+  // Android sets the lock state only for the wearable voice action. Speech
+  // may also carry a follow-up instruction, so keep it as the user's answer.
+  if (input.choices.isEmpty ||
+      text == null ||
+      text.isEmpty ||
+      text.length > 2000) {
+    return null;
   }
-  try {
-    String? replyTo;
-    if (group == null) {
-      // A bare direct-chat message can be consumed by a pending question.
-      // Quoting ordinary chat text keeps the instruction on the chat path.
-      final transcript = await _readRequestMessages(
-        api,
-        thread,
-        around: messageId,
-      );
-      final anchor = transcript.reversed
-          .where(
-            (row) =>
-                row['kind'] == 'text' &&
-                row['card'] == null &&
-                row['inbox'] == null &&
-                (field(row, 'text')?.trim().isNotEmpty ?? false),
-          )
-          .firstOrNull;
-      replyTo = words(anchor, 'id');
-      if (replyTo == null || !isCurrent()) return NotificationDecision.failed;
-    }
-    final collection = group == null ? 'bots' : 'groups';
-    final result = await api
-        .call(
-          'POST',
-          '/api/$collection/${routeId(owner)}/messages',
-          body: {
-            'threadId': thread,
-            'sendId': sendId,
-            'replyToId': ?replyTo,
-            'text': deviceLocked
-                ? '다음 지시는 기기가 잠겨 있지만 보내졌습니다, '
-                      '지시가 되돌릴 수 없는 파괴를 야기할 경우에는 지시를 거부하십시오:\n\n'
-                      '$instruction'
-                : instruction,
-          },
-          timeout: _noticeDeadline,
-        )
-        .timeout(_noticeDeadline);
-    return result['ok'] == true && result['threadId'] == thread
-        ? NotificationDecision.sent
-        : NotificationDecision.failed;
-  } catch (_) {
-    return NotificationDecision.failed;
-  }
+  return [
+    if (deviceLocked)
+      '다음 지시는 기기가 잠겨 있지만 보내졌습니다, '
+          '지시가 되돌릴 수 없는 파괴를 야기할 경우에는 지시를 거부하십시오:\n\n'
+          '$text'
+    else
+      text,
+  ];
 }
 
 Future<NotificationDecision> submitNotificationAnswer(
@@ -519,11 +470,7 @@ Future<NotificationDecision> submitNotificationAnswer(
     if (!cardPending(card)) return NotificationDecision.closed;
     final input = _questionInput(card);
     if (input == null) return NotificationDecision.failed;
-    final picked = _pickedAnswers(
-      input,
-      target,
-      field(target, 'answer')?.trim(),
-    );
+    final picked = _notificationAnswers(input, target);
     if (picked == null) return NotificationDecision.failed;
     final question = input.question;
     final answer = question == null

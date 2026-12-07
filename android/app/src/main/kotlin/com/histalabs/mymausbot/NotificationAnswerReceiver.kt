@@ -21,11 +21,7 @@ class NotificationAnswerReceiver : BroadcastReceiver() {
         }
         if (answer.isNullOrEmpty() || answer.length > 2000) return
         val pending = goAsync()
-        if (intent.action == WATCH_REPLY) {
-            MainActivity.sendWatchInstruction(context.applicationContext, intent, answer, pending::finish)
-        } else {
-            MainActivity.answerNotification(context.applicationContext, intent, answer, pending::finish)
-        }
+        MainActivity.answerNotification(context.applicationContext, intent, answer, pending::finish)
     }
 
     companion object {

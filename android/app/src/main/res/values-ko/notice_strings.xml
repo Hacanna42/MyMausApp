@@ -19,10 +19,7 @@
     <string name="notice_choose">선택지 고르기</string>
     <string name="notice_submit_choices">답변 보내기</string>
     <string name="notice_open_question">질문 열기</string>
-    <string name="notice_answer_sent">답변을 보냈어요</string>
     <string name="notice_answer_failed">답변을 보내지 못했어요. 대화를 열어 확인하세요.</string>
-    <string name="notice_watch_instruction_sent">시계에서 메시지를 보냈어요</string>
-    <string name="notice_watch_instruction_failed">시계 메시지 전송을 확인하지 못했어요. 대화를 열어 확인하세요.</string>
     <string name="connection_title">MyMausApp 백그라운드 연결 중</string>
     <string name="connection_text">컴퓨터에서 오는 답장과 요청을 받고 있어요.</string>
     <string name="document_unreadable">PDF를 읽을 수 없어요.</string>

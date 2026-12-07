@@ -50,7 +50,6 @@ class LiveNotifications {
   static void listen(
     void Function(Json target)? onTap, {
     Future<NotificationDecision> Function(Json target)? onAnswer,
-    Future<NotificationDecision> Function(Json target)? onWatchInstruction,
     Future<NotificationDecision> Function(Json target)? onDecision,
   }) {
     _channel.setMethodCallHandler(
@@ -62,10 +61,6 @@ class LiveNotifications {
               final target = Map<String, dynamic>.from(payload);
               if (call.method == 'answer') {
                 final outcome = await onAnswer?.call(target);
-                return outcome?.name ?? NotificationDecision.failed.name;
-              }
-              if (call.method == 'watchInstruction') {
-                final outcome = await onWatchInstruction?.call(target);
                 return outcome?.name ?? NotificationDecision.failed.name;
               }
               if (call.method == 'decide') {

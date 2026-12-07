@@ -390,14 +390,17 @@ class MainActivity : FlutterActivity() {
             val origin = target["origin"]
             val thread = target["thread"]
             val request = target["request"]
-            val requiresUnlock = intent.action != NotificationAnswerReceiver.CHOOSE
+            val watchReply = intent.action == NotificationAnswerReceiver.WATCH_REPLY
+            val requiresUnlock = intent.action != NotificationAnswerReceiver.CHOOSE && !watchReply
+            val deviceLocked = context.getSystemService(KeyguardManager::class.java).isDeviceLocked
             if (id == null || origin == null || request == null || thread == null ||
-                (requiresUnlock && context.getSystemService(KeyguardManager::class.java).isDeviceLocked)) {
+                (requiresUnlock && deviceLocked)) {
                 done()
                 return
             }
             val tag = "$origin/$id"
             val input = when {
+                watchReply -> mapOf("answer" to answer, "deviceLocked" to deviceLocked)
                 intent.hasExtra(NotificationAnswerReceiver.CHOICE) -> mapOf("choice" to answer)
                 else -> mapOf("answer" to answer)
             }
@@ -407,39 +410,9 @@ class MainActivity : FlutterActivity() {
                 val manager = context.getSystemService(NotificationManager::class.java)
                 val notice = target + ("channel" to "request")
                 when (result) {
-                    "closed" -> manager.cancel(tag, 0)
-                    "sent" -> if (manager.areNotificationsEnabled()) showNotification(context, manager,
-                        notice + ("title" to context.getString(R.string.notice_answer_sent)), tag, timeoutMillis = 3500L)
-                    else manager.cancel(tag, 0)
+                    "closed", "sent" -> manager.cancel(tag, 0)
                     else -> if (manager.areNotificationsEnabled()) showNotification(context, manager,
                         notice + ("title" to context.getString(R.string.notice_answer_failed)), tag)
-                }
-            }
-        }
-
-        fun sendWatchInstruction(context: Context, intent: Intent, text: String, done: () -> Unit) {
-            val deviceLocked = context.getSystemService(KeyguardManager::class.java).isDeviceLocked
-            val target = replyFields.mapNotNull { key -> intent.getStringExtra(key)?.let { key to it } }.toMap()
-            val origin = target["origin"]
-            val thread = target["thread"]
-            val id = target["id"]
-            if (origin == null || thread == null || id == null) {
-                done()
-                return
-            }
-            val sendId = UUID.nameUUIDFromBytes(
-                "watch-instruction\u0000$origin\u0000$thread\u0000$id\u0000$deviceLocked\u0000$text".toByteArray()
-            ).toString()
-            deliverNotificationAction("watch-instruction/$sendId", "watchInstruction",
-                target + mapOf("text" to text, "sendId" to sendId, "deviceLocked" to deviceLocked), done) { result ->
-                val manager = context.getSystemService(NotificationManager::class.java)
-                if (manager.areNotificationsEnabled()) {
-                    val sent = result == "sent"
-                    val title = context.getString(if (sent) R.string.notice_watch_instruction_sent
-                        else R.string.notice_watch_instruction_failed)
-                    showNotification(context, manager, (target - "messageId") + mapOf(
-                        "title" to title, "channel" to "request",
-                    ), "$origin/$id/watch-instruction", timeoutMillis = if (sent) 3500L else null)
                 }
             }
         }
