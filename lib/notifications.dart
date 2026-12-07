@@ -49,7 +49,8 @@ class LiveNotifications {
 
   static void listen(
     void Function(Json target)? onTap, {
-    Future<bool> Function(Json target)? onAnswer,
+    Future<NotificationDecision> Function(Json target)? onAnswer,
+    Future<NotificationDecision> Function(Json target)? onDecision,
   }) {
     _channel.setMethodCallHandler(
       onTap == null
@@ -59,7 +60,12 @@ class LiveNotifications {
               if (payload is! Map) return false;
               final target = Map<String, dynamic>.from(payload);
               if (call.method == 'answer') {
-                return await onAnswer?.call(target) ?? false;
+                final outcome = await onAnswer?.call(target);
+                return outcome?.name ?? NotificationDecision.failed.name;
+              }
+              if (call.method == 'decide') {
+                final outcome = await onDecision?.call(target);
+                return outcome?.name ?? NotificationDecision.failed.name;
               }
               if (call.method == 'open') onTap(target);
               return null;
@@ -104,25 +110,26 @@ class LiveNotifications {
     Json event,
     Connection connection,
     AppSettings settings, {
-    Json? latestMessage,
+    MausApi? requestApi,
     Future<Uint8List?> Function(String botId)? avatar,
     String? Function(String groupId)? roomName,
   }) async {
     final notification = object(event['notification']);
+    if (notification == null) return;
     final id = field(notification, 'id');
     final thread = field(notification, 'threadId');
     final bot = field(notification, 'botId');
     final group = field(notification, 'groupId');
     if (id == null || thread == null || (bot == null && group == null)) return;
-    final at = notification?['at'];
-    if (notification?['read'] == true ||
+    final at = notification['at'];
+    if (notification['read'] == true ||
         (at is num && DateTime.now().millisecondsSinceEpoch - at > 60000)) {
       return;
     }
 
     final kind = field(notification, 'kind');
     final routine =
-        notification?['routine'] == true ||
+        notification['routine'] == true ||
         kind == 'routine-failed' ||
         kind == 'routine-deferred';
     final request = const {
@@ -170,7 +177,10 @@ class LiveNotifications {
       _ => null,
     };
     if (headline == null) return;
-    final reply = inlineQuestion(notification!, latestMessage);
+    final requestFuture =
+        requestApi != null && (kind == 'approval' || kind == 'question')
+        ? notificationRequest(requestApi, notification)
+        : null;
     // The bot's name leads, with its room when it speaks in one; a plain
     // reply needs no other words, and other events say what happened under
     // it. A request says what it needs and, when the bot gave one, why.
@@ -185,7 +195,9 @@ class LiveNotifications {
     );
     final preview = request ? null : detail;
     final plainReply = kind == 'done' && !routine;
-    final body = !request
+    final body = kind == 'approval'
+        ? detail ?? headline
+        : !request
         ? preview
         : name == null
         ? detail
@@ -198,6 +210,7 @@ class LiveNotifications {
         : await avatar(
             bot,
           ).timeout(const Duration(seconds: 3)).catchError((Object _) => null);
+    final inlineRequest = await requestFuture;
     try {
       await _channel.invokeMethod<void>('show', {
         'id': id,
@@ -214,8 +227,10 @@ class LiveNotifications {
         'thread': thread,
         'bot': ?bot,
         'group': ?group,
-        'reply': ?reply,
-        if (notification['kind'] == 'approval') 'review': true,
+        if (kind == 'question' && inlineRequest != null) 'reply': inlineRequest,
+        if (kind == 'approval' && inlineRequest != null)
+          'approval': inlineRequest,
+        if (kind == 'approval' && inlineRequest == null) 'review': true,
       });
     } on MissingPluginException {
       // Only Android provides OS notifications.

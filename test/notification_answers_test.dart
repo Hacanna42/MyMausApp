@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,11 +27,56 @@ const question = <String, dynamic>{
   },
 };
 
+Json questionWithChoices(List<String> choices, {bool multiple = false}) => {
+  ...question,
+  'card': {
+    ...object(question['card'])!,
+    'questionRequest': {
+      'questions': [
+        {
+          'question': summary,
+          'multiSelect': multiple,
+          'custom': false,
+          'options': [
+            for (final choice in choices) {'label': choice},
+          ],
+        },
+      ],
+    },
+  },
+};
+
+const buildRequest = 'MyMausApp 1.3.0 테스트 빌드를 시작할까요?';
+const approval = <String, dynamic>{
+  'id': 'approval-message',
+  'kind': 'options',
+  'at': 1000,
+  'card': {
+    'requestId': 'approval-request',
+    'requestType': 'permission',
+    'subtitle': buildRequest,
+    'options': ['Allow', 'Deny'],
+    'tool': 'Bash',
+  },
+};
+const approvalNotice = <String, dynamic>{
+  'id': 'approval-notice',
+  'kind': 'approval',
+  'at': 1100,
+  'body': buildRequest,
+  'threadId': 'conversation-1',
+  'botId': 'bot-1',
+  'botName': 'QA Build',
+};
+
 class _Api extends MausApi {
   _Api() : super(Uri.parse('https://example.test'));
   Json row = question;
   Json? additional;
   Json? sent;
+  Json response = {'outcome': 'answered'};
+  String thread = 'conversation-1';
+  Map<String, String>? readQuery;
 
   @override
   Future<Json> call(
@@ -40,20 +87,69 @@ class _Api extends MausApi {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     if (method == 'GET') {
-      expect(path, '/api/threads/conversation-1/messages');
+      expect(path, '/api/threads/$thread/messages');
+      readQuery = query;
       return {
         'messages': [row, ?additional],
       };
     }
-    expect(path, '/api/threads/conversation-1/respond');
+    expect(path, '/api/threads/$thread/respond');
     sent = body;
-    return {'outcome': 'answered'};
+    return response;
   }
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const notice = {'kind': 'question', 'at': 1100, 'body': summary};
+
+  test('widget sends selected choices and rejects a changed request', () async {
+    final api = _Api()
+      ..row = questionWithChoices(['Android', 'iOS', 'Web'], multiple: true);
+    addTearDown(api.close);
+    final target = {
+      'thread': api.thread,
+      'messageId': api.row['id'],
+      'input': jsonEncode(widgetRequestInput(api.row)),
+      'picks': '[[2,0]]',
+    };
+    Future<NotificationDecision> answer() =>
+        submitWidgetRequest(api, target, isCurrent: () => true);
+    expect(await answer(), NotificationDecision.sent);
+    expect(
+      api.sent?['message'],
+      'The user answered your questions.\n\nQ: $summary\nA: Android, Web',
+    );
+    api.sent = null;
+    api.row = questionWithChoices(['Web', 'iOS', 'Android'], multiple: true);
+    expect(await answer(), NotificationDecision.failed);
+    expect(api.sent, isNull);
+  });
+
+  test('widget approval choices are limited to compatible cards', () async {
+    final api = _Api()
+      ..row = approval
+      ..response = {'outcome': 'rejected'};
+    addTearDown(api.close);
+    final target = {
+      'thread': api.thread,
+      'messageId': api.row['id'],
+      'input': jsonEncode(widgetRequestInput(api.row)),
+      'picks': '[[1]]',
+    };
+    expect(
+      await submitWidgetRequest(api, target, isCurrent: () => true),
+      NotificationDecision.sent,
+    );
+    expect(api.sent, {'requestId': 'approval-request', 'behavior': 'deny'});
+    expect(
+      widgetRequestInput({
+        ...approval,
+        'card': {...object(approval['card'])!, 'outsideWrite': true},
+      }),
+      isNull,
+    );
+  });
 
   testWidgets('denied notifications link to Android settings on request', (
     tester,
@@ -171,23 +267,180 @@ void main() {
   test(
     'offers inline replies only on fresh matching questions with free text',
     () {
-      expect(inlineQuestion(notice, question), {
+      expect(inlineQuestion(notice, [question]), {
         'request': 'request-1',
         'messageId': 'message-1',
         'preview': summary,
+        'choices': <String>[],
+        'freeText': true,
       });
       expect(
-        inlineQuestion({...notice, 'body': 'Different question'}, question),
+        inlineQuestion({...notice, 'body': 'Different question'}, [question]),
         isNull,
       );
-      expect(inlineQuestion({...notice, 'at': 4100}, question), isNull);
+      expect(inlineQuestion({...notice, 'at': 4100}, [question]), isNull);
       expect(
-        inlineQuestion(notice, {
-          ...question,
-          'card': {...object(question['card'])!, 'fixedOptions': true},
-        }),
+        inlineQuestion(notice, [
+          {
+            ...question,
+            'card': {...object(question['card'])!, 'fixedOptions': true},
+          },
+        ]),
         isNull,
       );
+    },
+  );
+
+  test(
+    'approval notification leads with the bot name and the proposed action',
+    () async {
+      final api = _Api()..row = approval;
+      final settings = AppSettings();
+      addTearDown(api.close);
+      addTearDown(settings.dispose);
+      final connection = Connection(
+        Uri.parse('https://example.test'),
+        'QA',
+        'test',
+      );
+      const channel = MethodChannel('mymaus/notifications');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final posted = <Json>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        posted.add(Map<String, dynamic>.from(call.arguments as Map));
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final notification = {
+        ...approvalNotice,
+        'at': DateTime.now().millisecondsSinceEpoch,
+      };
+      api.row = {...approval, 'at': notification['at']};
+      await LiveNotifications.show(
+        {'notification': notification},
+        connection,
+        settings,
+        requestApi: api,
+      );
+      expect(posted.single['title'], 'QA Build');
+      expect(posted.single['body'], buildRequest);
+      expect((posted.single['approval'] as Map)['request'], 'approval-request');
+      expect(posted.single.containsKey('review'), false);
+
+      api.additional = {...api.row, 'id': 'similar-message'};
+      await LiveNotifications.show(
+        {'notification': notification},
+        connection,
+        settings,
+        requestApi: api,
+      );
+      expect(posted.last.containsKey('approval'), false);
+      expect(posted.last['review'], true);
+    },
+  );
+
+  test(
+    'an ambiguous, shortened or review-only approval has no quick actions',
+    () {
+      expect(inlineApproval(approvalNotice, [approval]), isNotNull);
+      final card = object(approval['card'])!;
+      expect(
+        inlineApproval(approvalNotice, [
+          {
+            ...approval,
+            'id': 'previous',
+            'card': {...card, 'answered': 'allow'},
+          },
+          approval,
+        ]),
+        isNull,
+      );
+      expect(
+        inlineApproval({...approvalNotice, 'at': 3501}, [approval]),
+        isNull,
+      );
+      expect(
+        inlineApproval({...approvalNotice, 'body': '…'}, [approval]),
+        isNull,
+      );
+      for (final entry in [
+        const MapEntry('skillRequest', {'sha256': 'review in chat'}),
+        const MapEntry('approvalScope', 'local-computer'),
+        const MapEntry('options', ['Always allow', 'Deny']),
+      ]) {
+        expect(
+          inlineApproval(approvalNotice, [
+            {
+              ...approval,
+              'card': {...card, entry.key: entry.value},
+            },
+          ]),
+          isNull,
+        );
+      }
+    },
+  );
+
+  test(
+    'decisions address the bound request and report only acknowledged results',
+    () async {
+      final api = _Api()..row = approval;
+      addTearDown(api.close);
+      final target = {
+        ...inlineApproval(approvalNotice, [approval])!,
+        'thread': 'conversation-1',
+        'decision': 'allow',
+      };
+      Future<NotificationDecision> submit(Json target) =>
+          submitNotificationDecision(api, target, isCurrent: () => true);
+
+      api.response = {'ok': true, 'outcome': 'allowed-once'};
+      expect(await submit(target), NotificationDecision.sent);
+      expect(api.readQuery?['around'], 'approval-message');
+      expect(api.sent, {'requestId': 'approval-request', 'behavior': 'allow'});
+
+      api.sent = null;
+      api.row = {
+        ...approval,
+        'card': {...object(approval['card'])!, 'answered': 'allow'},
+      };
+      expect(
+        await submit({...target, 'decision': 'deny'}),
+        NotificationDecision.closed,
+      );
+      expect(api.sent, isNull);
+
+      api.thread = 'conversation-2';
+      api.row = {
+        ...approval,
+        'id': 'other-message',
+        'card': {...object(approval['card'])!, 'requestId': 'other-request'},
+      };
+      final other = {
+        ...inlineApproval(approvalNotice, [api.row])!,
+        'thread': 'conversation-2',
+        'decision': 'deny',
+      };
+      api.response = {'ok': true, 'outcome': 'rejected'};
+      expect(await submit(other), NotificationDecision.sent);
+      expect(api.sent, {'requestId': 'other-request', 'behavior': 'deny'});
+
+      api.response = {
+        'ok': true,
+        'outcome': 'rejected',
+        'alreadySettled': true,
+      };
+      expect(await submit(other), NotificationDecision.closed);
+      api.response = {'ok': true};
+      expect(await submit(other), NotificationDecision.failed);
+      api.sent = null;
+      expect(
+        await submit({...other, 'request': 'approval-request'}),
+        NotificationDecision.failed,
+      );
+      expect(api.sent, isNull);
     },
   );
 
@@ -195,7 +448,7 @@ void main() {
     'answers only the original pending request on the active connection',
     () async {
       final target = {
-        ...inlineQuestion(notice, question)!,
+        ...inlineQuestion(notice, [question])!,
         'thread': 'conversation-1',
         'answer': ' Release QA ',
       };
@@ -203,7 +456,7 @@ void main() {
       addTearDown(api.close);
       expect(
         await submitNotificationAnswer(api, target, isCurrent: () => false),
-        false,
+        NotificationDecision.failed,
       );
       expect(api.sent, isNull);
       api.row = {
@@ -215,27 +468,105 @@ void main() {
       };
       expect(
         await submitNotificationAnswer(api, target, isCurrent: () => true),
-        false,
+        NotificationDecision.failed,
       );
       expect(api.sent, isNull);
       api.row = question;
       api.additional = {...question, 'id': 'message-2'};
+      expect(inlineQuestion(notice, [question, api.additional!]), isNull);
       expect(
         await submitNotificationAnswer(api, target, isCurrent: () => true),
-        false,
+        NotificationDecision.sent,
       );
-      expect(api.sent, isNull);
-      api.additional = null;
-      expect(
-        await submitNotificationAnswer(api, target, isCurrent: () => true),
-        true,
-      );
+      expect(api.readQuery?['around'], 'message-1');
       expect(api.sent, {
         'requestId': 'request-1',
         'behavior': 'answer',
         'message':
             'The user answered your questions.\n\nQ: $summary\nA: Release QA',
       });
+    },
+  );
+
+  test('structured and flat choices use the chat answer format', () async {
+    final api = _Api()..row = questionWithChoices(['Coral', 'Mint']);
+    addTearDown(api.close);
+    Future<NotificationDecision> select(Json row, String choice) =>
+        submitNotificationAnswer(api, {
+          ...inlineQuestion(notice, [row])!,
+          'thread': api.thread,
+          'choice': choice,
+        }, isCurrent: () => true);
+    final actions = inlineQuestion(notice, [api.row])!;
+    expect(actions['choices'], ['Coral', 'Mint']);
+    expect(actions['freeText'], false);
+    expect(await select(api.row, 'Midnight'), NotificationDecision.failed);
+    expect(api.sent, isNull);
+    expect(await select(api.row, 'Mint'), NotificationDecision.sent);
+    expect(api.sent, {
+      'requestId': 'request-1',
+      'behavior': 'answer',
+      'message': 'The user answered your questions.\n\nQ: $summary\nA: Mint',
+    });
+
+    api.row = {
+      ...question,
+      'card': {
+        'requestId': 'request-1',
+        'requestType': 'question',
+        'subtitle': summary,
+        'options': ['Coral', 'Mint', 'Midnight'],
+      },
+    };
+    expect(await select(api.row, 'Midnight'), NotificationDecision.sent);
+    expect(api.sent?['message'], 'Midnight');
+  });
+
+  test(
+    'numbered answers validate the original choices and card state',
+    () async {
+      final row = questionWithChoices([
+        'One',
+        'Two',
+        'Three',
+        'Four',
+      ], multiple: true);
+      final api = _Api()..row = row;
+      addTearDown(api.close);
+      final target = {
+        ...inlineQuestion(notice, [row])!,
+        'thread': api.thread,
+      };
+      expect(target['multiple'], true);
+      Future<NotificationDecision> send(String answer) =>
+          submitNotificationAnswer(api, {
+            ...target,
+            'answer': answer,
+          }, isCurrent: () => true);
+      expect(await send('2, 5'), NotificationDecision.failed);
+      expect(api.sent, isNull);
+      api.row = questionWithChoices([
+        'Two',
+        'One',
+        'Three',
+        'Four',
+      ], multiple: true);
+      expect(await send('2, 3'), NotificationDecision.failed);
+      expect(api.sent, isNull);
+      api.row = row;
+      expect(await send('4, 2, 2'), NotificationDecision.sent);
+      expect(
+        api.sent?['message'],
+        'The user answered your questions.\n\nQ: $summary\nA: Two, Four',
+      );
+
+      api.sent = null;
+      api.row = {
+        ...row,
+        'card': {...object(row['card'])!, 'answered': 'answer'},
+      };
+      expect(await send('1'), NotificationDecision.closed);
+      expect(api.sent, isNull);
     },
   );
 }

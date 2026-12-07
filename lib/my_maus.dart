@@ -181,6 +181,7 @@ class _DashboardState extends State<Dashboard> {
     LiveNotifications.listen(
       _receiveNotification,
       onAnswer: _answerNotification,
+      onDecision: _decideNotification,
     );
     unawaited(
       LiveNotifications.takeInitialTarget().then((target) {
@@ -194,13 +195,12 @@ class _DashboardState extends State<Dashboard> {
       final settings = AppSettings.maybeOf(context);
       final connection = store.current;
       if (settings?.loaded == true && connection != null) {
-        final thread = field(object(frame['notification']), 'threadId');
         unawaited(
           LiveNotifications.show(
             frame,
             connection,
             settings!,
-            latestMessage: _feed.last[thread],
+            requestApi: store.api,
             avatar: _noticeAvatar,
             roomName: (group) => field(store.rooms[group], 'name'),
           ),
@@ -288,13 +288,26 @@ class _DashboardState extends State<Dashboard> {
     _scheduleNotification();
   }
 
-  Future<bool> _answerNotification(Json target) async {
+  Future<NotificationDecision> _answerNotification(Json target) async {
     final api = store.api;
     if (api == null ||
         store.current?.origin.toString() != field(target, 'origin')) {
-      return false;
+      return NotificationDecision.failed;
     }
     return submitNotificationAnswer(
+      api,
+      target,
+      isCurrent: () => mounted && store.connected && identical(store.api, api),
+    );
+  }
+
+  Future<NotificationDecision> _decideNotification(Json target) async {
+    final api = store.api;
+    if (api == null ||
+        store.current?.origin.toString() != field(target, 'origin')) {
+      return NotificationDecision.failed;
+    }
+    return submitNotificationDecision(
       api,
       target,
       isCurrent: () => mounted && store.connected && identical(store.api, api),

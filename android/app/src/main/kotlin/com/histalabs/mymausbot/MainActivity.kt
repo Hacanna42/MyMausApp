@@ -45,6 +45,7 @@ class MainActivity : FlutterActivity() {
         const val NOTIFICATION_PERMISSION = 931
         val targetFields = listOf("origin", "thread", "bot", "group")
         private val replyFields = targetFields + listOf("id", "request", "messageId", "preview")
+        private val approvalFields = replyFields + listOf("summary", "title")
         private val answering = mutableMapOf<String, Any>()
         private var sharedEngine: FlutterEngine? = null
         private var attached = false
@@ -61,7 +62,28 @@ class MainActivity : FlutterActivity() {
             val id = data["id"] as? String ?: return
             val origin = data["origin"] as? String ?: return
             val manager = context.getSystemService(NotificationManager::class.java)
-            if (manager.areNotificationsEnabled()) showNotification(context, manager, data, "$origin/$id")
+            if (!manager.areNotificationsEnabled()) return
+            val tag = "$origin/$id"
+            val body = data["body"] as? String
+            val approval = data["approval"] != null || data["review"] == true
+            // A companion can collapse two active notices with the same title and text.
+            val notice = if (approval && body != null) {
+                val otherBodies = manager.activeNotifications.asSequence()
+                    .filter { it.tag != tag }
+                    .map { it.notification.extras }
+                    .filter { it.getCharSequence(Notification.EXTRA_TITLE)?.toString() == data["title"] }
+                    .mapNotNull { it.getCharSequence(Notification.EXTRA_TEXT)?.toString() }
+                    .toSet()
+                if (body in otherBodies) {
+                    val brief = "$body\n${context.getString(R.string.notice_request_ref, id.take(8))}"
+                    data + ("body" to if (brief in otherBodies) {
+                        "$body\n${context.getString(R.string.notice_request_ref, id)}"
+                    } else brief)
+                } else data
+            } else {
+                data
+            }
+            showNotification(context, manager, notice, tag)
         }
 
         private fun publishWork(context: Context, notices: List<*>) {
@@ -154,7 +176,9 @@ class MainActivity : FlutterActivity() {
                     android.R.drawable.ic_dialog_info, context.getString(R.string.notice_review), open
                 ).build())
                 val reply = data["reply"] as? Map<*, *>
-                if (reply != null) setInlineReply(context, builder, data, reply, tag)
+                if (reply != null) addQuestionActions(context, builder, data, reply, tag)
+                val approval = data["approval"] as? Map<*, *>
+                if (approval != null) addApprovalActions(context, builder, data, approval, tag)
             }
             if (timeoutMillis != null && Build.VERSION.SDK_INT >= 26) builder.setTimeoutAfter(timeoutMillis)
             @Suppress("DEPRECATION")
@@ -197,67 +221,179 @@ class MainActivity : FlutterActivity() {
             return out
         }
 
-        private fun setInlineReply(
+        private fun addQuestionActions(
             context: Context, builder: Notification.Builder, data: Map<*, *>, reply: Map<*, *>, tag: String
         ) {
-            val preview = reply["preview"] as? String ?: return
-            val intent = Intent(context, NotificationAnswerReceiver::class.java).apply {
-                action = NotificationAnswerReceiver.ACTION
-                this.data = Uri.Builder().scheme("mymaus-notice").authority("answer")
-                    .appendPath(UUID.nameUUIDFromBytes(tag.toByteArray()).toString()).build()
-                replyFields.forEach { key -> ((reply[key] ?: data[key]) as? String)?.let { putExtra(key, it) } }
+            val choices = (reply["choices"] as? List<*>).orEmpty().filterIsInstance<String>()
+            val order = reply["choiceOrder"] as? String
+            if (order != null) {
+                val body = listOfNotNull(data["body"] as? String).plus(
+                    choices.mapIndexed { index, choice -> "${index + 1}. $choice" }
+                ).joinToString("\n")
+                builder.setStyle(Notification.BigTextStyle().bigText(body))
             }
-            val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or
-                if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val action = Notification.Action.Builder(android.R.drawable.ic_menu_send, context.getString(R.string.notice_answer), pending)
-                .addRemoteInput(RemoteInput.Builder(NotificationAnswerReceiver.TEXT).setLabel(context.getString(R.string.notice_answer_hint)).build())
-                .setAllowGeneratedReplies(false)
-            if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
-            builder.setContentText(preview).addAction(action.build())
+            val noticeId = UUID.nameUUIDFromBytes(tag.toByteArray()).toString()
+            fun addAction(label: String, choice: String? = null, index: Int? = null, hint: String? = null) {
+                val intent = Intent(context, NotificationAnswerReceiver::class.java).apply {
+                    action = NotificationAnswerReceiver.ACTION
+                    this.data = Uri.Builder().scheme("mymaus-notice").authority("answer")
+                        .appendPath(noticeId).appendPath(index?.toString() ?: "reply").build()
+                    replyFields.forEach { key ->
+                        ((reply[key] ?: data[key]) as? String)?.let { putExtra(key, it) }
+                    }
+                    if (choice != null) putExtra(NotificationAnswerReceiver.CHOICE, choice)
+                    if (order != null) putExtra("choiceOrder", order)
+                }
+                val flags = when {
+                    hint == null -> PendingIntent.FLAG_IMMUTABLE
+                    Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
+                    else -> 0
+                }
+                val pending = PendingIntent.getBroadcast(context, 0, intent, flags or PendingIntent.FLAG_UPDATE_CURRENT)
+                val action = Notification.Action.Builder(android.R.drawable.ic_menu_send, label, pending)
+                    .setAllowGeneratedReplies(false)
+                if (hint != null) {
+                    action.addRemoteInput(RemoteInput.Builder(NotificationAnswerReceiver.TEXT).setLabel(hint).build())
+                }
+                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+                builder.addAction(action.build())
+            }
+            if (order != null) {
+                val hint = if (reply["multiple"] == true) R.string.notice_pick_multiple_hint
+                    else R.string.notice_pick_number_hint
+                addAction(context.getString(R.string.notice_pick_number), hint = context.getString(hint))
+            } else {
+                choices.take(3).forEachIndexed { index, choice -> addAction(choice, choice, index) }
+                if (choices.size < 3 && reply["freeText"] == true) {
+                    addAction(context.getString(R.string.notice_answer), hint = context.getString(R.string.notice_answer_hint))
+                }
+            }
+        }
+
+        private fun addApprovalActions(
+            context: Context, builder: Notification.Builder, data: Map<*, *>, approval: Map<*, *>, tag: String
+        ) {
+            val noticeId = UUID.nameUUIDFromBytes(tag.toByteArray()).toString()
+            for ((decision, label) in listOf(
+                "allow" to R.string.notice_allow_once,
+                "deny" to R.string.notice_deny,
+            )) {
+                val intent = Intent(context, NotificationAnswerReceiver::class.java).apply {
+                    action = NotificationAnswerReceiver.DECIDE
+                    this.data = Uri.Builder().scheme("mymaus-notice").authority("approval")
+                        .appendPath(noticeId).appendPath(decision).build()
+                    approvalFields.forEach { key ->
+                        ((approval[key] ?: data[key]) as? String)?.let { putExtra(key, it) }
+                    }
+                    putExtra("decision", decision)
+                }
+                val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+                val icon = if (decision == "allow") android.R.drawable.checkbox_on_background
+                    else android.R.drawable.ic_menu_close_clear_cancel
+                val action = Notification.Action.Builder(icon, context.getString(label), pending)
+                    .setAllowGeneratedReplies(false)
+                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+                builder.addAction(action.build())
+            }
+        }
+
+        fun decideNotification(context: Context, intent: Intent, done: () -> Unit) {
+            val target = approvalFields.mapNotNull { key -> intent.getStringExtra(key)?.let { key to it } }.toMap()
+            val decision = intent.getStringExtra("decision")
+            val origin = target["origin"]
+            val id = target["id"]
+            val thread = target["thread"]
+            val request = target["request"]
+            val preview = target["preview"]
+            if ((decision != "allow" && decision != "deny") || origin == null || id == null ||
+                thread == null || request == null || preview == null || target["title"] == null ||
+                context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+                done()
+                return
+            }
+            val tag = "$origin/$id"
+            // A notification listener can invoke the same PendingIntent as the phone shade.
+            deliverNotificationAction("$origin/$thread/$request", "decide", target + ("decision" to decision), done) { result ->
+                val manager = context.getSystemService(NotificationManager::class.java)
+                val notice = target + ("channel" to "request")
+                when (result) {
+                    "closed" -> manager.cancel(tag, 0)
+                    "sent" -> {
+                        if (manager.areNotificationsEnabled()) {
+                            val label = if (decision == "allow") R.string.notice_approved else R.string.notice_rejected
+                            showNotification(context, manager, notice + ("body" to "${context.getString(label)}\n$preview"),
+                                tag, timeoutMillis = 8000L)
+                        } else manager.cancel(tag, 0)
+                    }
+                    else -> if (manager.areNotificationsEnabled()) {
+                        val detail = context.getString(R.string.notice_decision_unconfirmed)
+                        publish(context, notice + mapOf(
+                            "body" to "$preview\n$detail", "approval" to target,
+                        ))
+                    }
+                }
+            }
         }
 
         fun answerNotification(context: Context, intent: Intent, answer: String, done: () -> Unit) {
             val target = replyFields.mapNotNull { key -> intent.getStringExtra(key)?.let { key to it } }.toMap()
             val id = target["id"]
             val origin = target["origin"]
-            if (id == null || origin == null || target["request"] == null || target["thread"] == null) {
+            val thread = target["thread"]
+            val request = target["request"]
+            if (id == null || origin == null || request == null || thread == null ||
+                context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
                 done()
                 return
             }
             val tag = "$origin/$id"
-            if (answering.containsKey(tag)) {
+            val input = when {
+                intent.hasExtra(NotificationAnswerReceiver.CHOICE) -> mapOf("choice" to answer)
+                else -> mapOf("answer" to answer)
+            }
+            val order = intent.getStringExtra("choiceOrder")
+            val payload = target + input + if (order == null) emptyMap() else mapOf("choiceOrder" to order)
+            deliverNotificationAction("$origin/$thread/$request", "answer", payload, done) { result ->
+                val manager = context.getSystemService(NotificationManager::class.java)
+                val notice = target + ("channel" to "request")
+                when (result) {
+                    "closed" -> manager.cancel(tag, 0)
+                    "sent" -> if (manager.areNotificationsEnabled()) showNotification(context, manager,
+                        notice + ("title" to context.getString(R.string.notice_answer_sent)), tag, timeoutMillis = 3500L)
+                    else manager.cancel(tag, 0)
+                    else -> if (manager.areNotificationsEnabled()) showNotification(context, manager,
+                        notice + ("title" to context.getString(R.string.notice_answer_failed)), tag)
+                }
+            }
+        }
+
+        private fun deliverNotificationAction(
+            key: String, method: String, payload: Map<String, String>, done: () -> Unit, finish: (Any?) -> Unit
+        ) {
+            if (answering.containsKey(key)) {
                 done()
                 return
             }
             val operation = Any()
-            answering[tag] = operation
-            val channelEngine = sharedEngine
+            answering[key] = operation
             val handler = Handler(Looper.getMainLooper())
-            fun complete(success: Boolean) {
-                if (answering[tag] !== operation) return
-                answering.remove(tag)
-                try {
-                    val manager = context.getSystemService(NotificationManager::class.java)
-                    if (success && manager.areNotificationsEnabled()) showNotification(context, manager,
-                        target + ("title" to context.getString(R.string.notice_answer_sent)), tag, timeoutMillis = 3500L)
-                    else if (success) manager.cancel(tag, 0)
-                    else if (manager.areNotificationsEnabled()) showNotification(context, manager,
-                        target + ("title" to context.getString(R.string.notice_answer_failed)), tag)
-                } finally {
-                    done()
-                }
+            fun complete(result: Any?) {
+                if (answering[key] !== operation) return
+                answering.remove(key)
+                try { finish(result) } finally { done() }
             }
-            if (channelEngine == null || context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
-                complete(false)
+            val engine = sharedEngine
+            if (engine == null) {
+                complete(null)
                 return
             }
-            val deadline = Runnable { complete(false) }
+            val deadline = Runnable { complete(null) }
             handler.postDelayed(deadline, 9000)
-            MethodChannel(channelEngine.dartExecutor.binaryMessenger, NOTIFICATIONS).invokeMethod(
-                "answer", target + ("answer" to answer), object : MethodChannel.Result {
-                    override fun success(result: Any?) { handler.removeCallbacks(deadline); complete(result == true) }
-                    override fun error(code: String, message: String?, details: Any?) { handler.removeCallbacks(deadline); complete(false) }
-                    override fun notImplemented() { handler.removeCallbacks(deadline); complete(false) }
+            MethodChannel(engine.dartExecutor.binaryMessenger, NOTIFICATIONS).invokeMethod(
+                method, payload, object : MethodChannel.Result {
+                    override fun success(result: Any?) { handler.removeCallbacks(deadline); complete(result) }
+                    override fun error(code: String, message: String?, details: Any?) { handler.removeCallbacks(deadline); complete(null) }
+                    override fun notImplemented() { handler.removeCallbacks(deadline); complete(null) }
                 }
             )
         }

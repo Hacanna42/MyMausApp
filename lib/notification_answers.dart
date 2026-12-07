@@ -1,65 +1,422 @@
+import 'dart:convert';
+
 import 'chat/cards_approval.dart';
+import 'chat/cards_kit.dart' show words;
 import 'chat/cards_question.dart';
 import 'protocol.dart';
 
-Json? _textQuestion(Json? row) {
+Json? _questionCard(Json? row) {
   final card = object(row?['card']);
   if (row?['kind'] != 'options' ||
       card == null ||
-      !cardPending(card) ||
       card['requestType'] != 'question' ||
       card['fixedOptions'] == true ||
       card['tool'] != null) {
     return null;
   }
-  if (object(card['questionRequest']) case final request?) {
-    final questions = objects(request['questions']);
-    if (questions.length != 1 ||
-        questions.single['multiSelect'] == true ||
-        questions.single['custom'] == false ||
-        askQuestions(card).length != 1) {
-      return null;
-    }
-  }
   return card;
+}
+
+typedef _QuestionInput = ({
+  AskQuestion? question,
+  List<String> choices,
+  bool freeText,
+  bool numbered,
+});
+
+_QuestionInput? _questionInput(Json card) {
+  final request = object(card['questionRequest']);
+  final items = objects(request?['questions']);
+  final questions = askQuestions(card);
+  if (request != null && (items.length != 1 || questions.length != 1)) {
+    return null;
+  }
+  final question = questions.singleOrNull;
+  final options =
+      question?.options.map((option) => option.label) ??
+      cardOptions(card).where((choice) => choice.trim().isNotEmpty);
+  final choices = options.toSet().toList();
+  final multiple = question?.multiple ?? false;
+  final freeText = items.singleOrNull?['custom'] != false && !multiple;
+  if (choices.isEmpty && !freeText) return null;
+  return (
+    question: question,
+    choices: choices,
+    freeText: freeText,
+    numbered:
+        multiple ||
+        choices.length > 3 ||
+        choices.any(
+          (choice) => choice.runes.length > 20 || choice.contains('\n'),
+        ),
+  );
 }
 
 String _singleLine(String value) =>
     value.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-/// Older servers omit the request ID in notifications. Attach an inline reply
-/// only when the fresh card in that thread has the exact same plain summary.
-Json? inlineQuestion(Json notification, Json? row) {
-  final card = _textQuestion(row);
-  final summary = _singleLine(field(card, 'subtitle') ?? '');
-  final body = field(notification, 'body');
+const _noticeDeadline = Duration(seconds: 4);
+
+bool _binaryApproval(Json? card) {
+  if (card == null ||
+      card['requestType'] != 'permission' ||
+      words(card, 'tool') == null ||
+      card['approvalScope'] == 'local-computer' ||
+      const {
+        'accessRequest',
+        'appSetting',
+        'appTriggerRequest',
+        'lendingLift',
+        'mcpRequest',
+        'modelRequest',
+        'outboundRequest',
+        'outsideWrite',
+        'profileRequest',
+        'questionRequest',
+        'quotaSwitch',
+        'routineRequest',
+        'skillRequest',
+        'teamMemoryRequest',
+        'teamSetupRequest',
+        'waitRequest',
+        'webhookRequest',
+        'yourComputer',
+      }.any((key) => card[key] != null)) {
+    return false;
+  }
+  final options = cardOptions(
+    card,
+  ).map((choice) => choice.trim().toLowerCase());
+  return options.contains('allow') && options.contains('deny');
+}
+
+/// The server's notification feed doesn't identify the approval card. Only
+/// expose actions when a recent transcript contains one matching request.
+/// Include closed cards in the match to keep a repeat with the same wording
+/// from inheriting the first request's notification.
+Json? inlineApproval(Json notification, List<Json> messages) {
+  final preview = _singleLine(field(notification, 'body') ?? '');
   final at = notification['at'];
-  final cardAt = row?['at'];
-  final message = field(row, 'id');
-  final group = field(notification, 'groupId');
-  final sender = field(object(row?['from']), 'botId');
-  if (notification['kind'] != 'question' ||
+  if (notification['kind'] != 'approval' ||
       notification['routine'] == true ||
-      (group != null && (sender == null || sender != notification['botId'])) ||
-      card == null ||
-      message == null ||
-      summary.isEmpty ||
-      summary.length > 140 ||
-      body != summary ||
       at is! num ||
-      cardAt is! num ||
-      at < cardAt ||
-      at - cardAt > 2500) {
+      preview.isEmpty ||
+      preview.endsWith('…') ||
+      preview.contains('<attached-')) {
+    return null;
+  }
+  final matches = messages.where((row) {
+    final card = object(row['card']);
+    final cardAt = row['at'];
+    final speaker = field(object(row['from']), 'botId');
+    return row['kind'] == 'options' &&
+        cardAt is num &&
+        cardAt <= at &&
+        at - cardAt <= 2500 &&
+        (speaker == null
+            ? notification['groupId'] == null
+            : speaker == notification['botId']) &&
+        _singleLine(field(card, 'subtitle') ?? '') == preview;
+  });
+  final row = matches.take(2).toList();
+  if (row.length != 1) return null;
+  final card = object(row.single['card']);
+  final message = words(row.single, 'id');
+  if (message == null || !_binaryApproval(card) || !cardPending(card!)) {
     return null;
   }
   return {
     'request': card['requestId'],
     'messageId': message,
-    'preview': summary,
+    'preview': preview,
+    'summary': card['subtitle'],
   };
 }
 
-Future<bool> submitNotificationAnswer(
+Future<List<Json>> _readRequestMessages(
+  MausApi api,
+  String thread, {
+  String? around,
+}) async {
+  final transcript = await api
+      .call(
+        'GET',
+        '/api/threads/${routeId(thread)}/messages',
+        query: {'limit': '40', 'around': ?around},
+        timeout: _noticeDeadline,
+      )
+      .timeout(_noticeDeadline);
+  return objects(transcript['messages']);
+}
+
+Future<Json?> notificationRequest(MausApi api, Json notification) async {
+  final thread = words(notification, 'threadId');
+  if (thread == null) return null;
+  try {
+    final messages = await _readRequestMessages(api, thread);
+    return switch (notification['kind']) {
+      'approval' => inlineApproval(notification, messages),
+      'question' => inlineQuestion(notification, messages),
+      _ => null,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+enum NotificationDecision { sent, closed, failed }
+
+/// The choices shown below a request in the Android launcher.
+Json? widgetRequestInput(Json? row) {
+  final card = object(row?['card']);
+  if (row?['kind'] != 'options' || card == null || !cardPending(card)) {
+    return null;
+  }
+  final structured = askQuestions(card);
+  final approval = _binaryApproval(card);
+  final question = card['requestType'] == 'question' && card['tool'] == null;
+  if (structured.isEmpty && !approval && !question) return null;
+  final questions = [
+    if (structured.isNotEmpty)
+      for (final entry in structured)
+        {
+          'text': entry.question,
+          'multiple': entry.multiple,
+          'choices': entry.options.map((option) => option.label).toList(),
+        }
+    else
+      {
+        'multiple': false,
+        'choices': approval
+            ? ['Allow', 'Deny']
+            : cardOptions(
+                card,
+              ).where((label) => label.trim().isNotEmpty).toList(),
+      },
+  ];
+  if (questions.any((entry) => (entry['choices'] as List).isEmpty)) return null;
+  return {
+    'request': card['requestId'],
+    if (approval) 'approval': true,
+    'prompt': field(card, 'subtitle') ?? field(card, 'title'),
+    'questions': questions,
+  };
+}
+
+Future<NotificationDecision> submitWidgetRequest(
+  MausApi api,
+  Json target, {
+  required bool Function() isCurrent,
+}) async {
+  final thread = words(target, 'thread');
+  final message = words(target, 'messageId');
+  if (!isCurrent() || thread == null || message == null) {
+    return NotificationDecision.failed;
+  }
+  try {
+    final transcript = await _readRequestMessages(api, thread, around: message);
+    final row = transcript.where((entry) => entry['id'] == message).firstOrNull;
+    final card = object(row?['card']);
+    if (!isCurrent() || card == null) return NotificationDecision.failed;
+    if (!cardPending(card)) return NotificationDecision.closed;
+    final input = widgetRequestInput(row);
+    if (input == null || jsonEncode(input) != target['input']) {
+      return NotificationDecision.failed;
+    }
+    final questions = objects(input['questions']);
+    final picks = jsonDecode(field(target, 'picks') ?? 'null');
+    if (picks is! List || picks.length != questions.length) {
+      return NotificationDecision.failed;
+    }
+    final answers = <List<String>>[];
+    for (final (index, question) in questions.indexed) {
+      final choices = (question['choices'] as List).cast<String>();
+      final selected = picks[index];
+      if (selected is! List ||
+          selected.isEmpty ||
+          (question['multiple'] != true && selected.length != 1) ||
+          selected.any(
+            (pick) => pick is! int || pick < 0 || pick >= choices.length,
+          )) {
+        return NotificationDecision.failed;
+      }
+      final ordered = selected.cast<int>().toSet().toList()..sort();
+      answers.add(ordered.map((pick) => choices[pick]).toList());
+    }
+    final approval = input['approval'] == true;
+    final behavior = approval
+        ? (answers.single.single == 'Allow' ? 'allow' : 'deny')
+        : 'answer';
+    final structured = askQuestions(card);
+    final answer = approval
+        ? null
+        : structured.isEmpty
+        ? answers.single.single
+        : formatQuestionAnswers(structured, answers);
+    final result = await api
+        .call(
+          'POST',
+          '/api/threads/${routeId(thread)}/respond',
+          body: {
+            'requestId': input['request'],
+            'behavior': behavior,
+            'message': ?answer,
+          },
+          timeout: _noticeDeadline,
+        )
+        .timeout(_noticeDeadline);
+    if (result['alreadySettled'] == true ||
+        result['outcome'] == 'unavailable') {
+      return NotificationDecision.closed;
+    }
+    final expected = switch (behavior) {
+      'allow' => 'allowed-once',
+      'deny' => 'rejected',
+      _ => 'answered',
+    };
+    return result['outcome'] == expected
+        ? NotificationDecision.sent
+        : NotificationDecision.failed;
+  } catch (_) {
+    return NotificationDecision.failed;
+  }
+}
+
+Future<NotificationDecision> submitNotificationDecision(
+  MausApi api,
+  Json target, {
+  required bool Function() isCurrent,
+}) async {
+  final thread = words(target, 'thread');
+  final message = words(target, 'messageId');
+  final request = words(target, 'request');
+  final summary = field(target, 'summary');
+  final behavior = field(target, 'decision');
+  if (!isCurrent() ||
+      thread == null ||
+      message == null ||
+      request == null ||
+      summary == null ||
+      (behavior != 'allow' && behavior != 'deny')) {
+    return NotificationDecision.failed;
+  }
+  try {
+    final transcript = await _readRequestMessages(api, thread, around: message);
+    final row = transcript.where((row) => row['id'] == message).firstOrNull;
+    final card = object(row?['card']);
+    if (row?['kind'] != 'options' ||
+        !_binaryApproval(card) ||
+        card!['requestId'] != request ||
+        card['subtitle'] != summary ||
+        !isCurrent()) {
+      return NotificationDecision.failed;
+    }
+    if (!cardPending(card)) return NotificationDecision.closed;
+    final result = await api
+        .call(
+          'POST',
+          '/api/threads/${routeId(thread)}/respond',
+          body: {'requestId': request, 'behavior': behavior},
+          timeout: _noticeDeadline,
+        )
+        .timeout(_noticeDeadline);
+    if (result['alreadySettled'] == true ||
+        result['outcome'] == 'unavailable') {
+      return NotificationDecision.closed;
+    }
+    final expected = behavior == 'allow' ? 'allowed-once' : 'rejected';
+    return result['ok'] == true && result['outcome'] == expected
+        ? NotificationDecision.sent
+        : NotificationDecision.failed;
+  } catch (_) {
+    return NotificationDecision.failed;
+  }
+}
+
+/// The notification has no request ID. Resolve it against the transcript,
+/// counting already answered cards too so a repeat can't steal an old notice.
+Json? inlineQuestion(Json notification, List<Json> messages) {
+  final body = field(notification, 'body') ?? '';
+  final at = notification['at'];
+  final group = field(notification, 'groupId');
+  if (notification['kind'] != 'question' ||
+      notification['routine'] == true ||
+      body.isEmpty ||
+      at is! num) {
+    return null;
+  }
+  final rows = messages
+      .where((row) {
+        final card = _questionCard(row);
+        final sender = field(object(row['from']), 'botId');
+        final cardAt = row['at'];
+        return card != null &&
+            cardAt is num &&
+            cardAt <= at &&
+            at - cardAt <= 2500 &&
+            (sender == null
+                ? group == null
+                : sender == notification['botId']) &&
+            _questionPreviewMatches(card, body);
+      })
+      .take(2)
+      .toList();
+  if (rows.length != 1) return null;
+  final row = rows.single;
+  final card = object(row['card'])!;
+  final message = words(row, 'id');
+  if (message == null || !cardPending(card)) return null;
+  final input = _questionInput(card);
+  if (input == null) return null;
+  return {
+    'request': card['requestId'],
+    'messageId': message,
+    'preview': _singleLine(field(card, 'subtitle') ?? ''),
+    'choices': input.choices,
+    'freeText': input.freeText,
+    if (input.numbered) ...{
+      'choiceOrder': jsonEncode(input.choices),
+      'multiple': input.question?.multiple ?? false,
+    },
+  };
+}
+
+bool _questionPreviewMatches(Json card, String body) {
+  final summary = _singleLine(field(card, 'subtitle') ?? '');
+  if (body == summary) return true;
+  // The desktop shortens long question previews to around 140 characters.
+  return body.length >= 130 &&
+      body.endsWith('…') &&
+      summary.startsWith(body.substring(0, body.length - 1));
+}
+
+List<String>? _pickedAnswers(_QuestionInput input, Json target, String? typed) {
+  final choice = field(target, 'choice');
+  final order = field(target, 'choiceOrder');
+  if (choice != null) {
+    return !input.numbered && input.choices.contains(choice) ? [choice] : null;
+  }
+  if (typed == null || typed.isEmpty || typed.length > 2000) return null;
+  if (order == null) return input.freeText ? [typed] : null;
+  if (!input.numbered || order != jsonEncode(input.choices)) return null;
+  final numbers = typed
+      .split(',')
+      .map((part) => int.tryParse(part.trim()))
+      .toList();
+  if ((input.question?.multiple != true && numbers.length != 1) ||
+      numbers.any(
+        (number) =>
+            number == null || number < 1 || number > input.choices.length,
+      )) {
+    return null;
+  }
+  return [
+    for (final number in numbers.whereType<int>().toSet().toList()..sort())
+      input.choices[number - 1],
+  ];
+}
+
+Future<NotificationDecision> submitNotificationAnswer(
   MausApi api,
   Json target, {
   required bool Function() isCurrent,
@@ -68,60 +425,53 @@ Future<bool> submitNotificationAnswer(
   final message = field(target, 'messageId');
   final request = field(target, 'request');
   final preview = field(target, 'preview');
-  final text = field(target, 'answer')?.trim();
   if (!isCurrent() ||
       thread == null ||
       message == null ||
       request == null ||
-      preview == null ||
-      text == null ||
-      text.isEmpty ||
-      text.length > 2000) {
-    return false;
+      preview == null) {
+    return NotificationDecision.failed;
   }
   try {
     final threadPath = '/api/threads/${routeId(thread)}';
-    const deadline = Duration(seconds: 4);
-    final transcript = await api
-        .call(
-          'GET',
-          '$threadPath/messages',
-          query: {'limit': '40'},
-          timeout: deadline,
-        )
-        .timeout(deadline);
-    final matching = objects(transcript['messages']).where((row) {
-      final card = object(row['card']);
-      return card != null &&
-          cardPending(card) &&
-          _singleLine(field(card, 'subtitle') ?? '') == preview;
-    }).toList();
-    final row = matching.length == 1 && matching.single['id'] == message
-        ? matching.single
-        : null;
-    final card = _textQuestion(row);
+    final transcript = await _readRequestMessages(api, thread, around: message);
+    final row = transcript.where((row) => row['id'] == message).firstOrNull;
+    final card = _questionCard(row);
     if (card == null ||
         card['requestId'] != request ||
         _singleLine(field(card, 'subtitle') ?? '') != preview ||
         !isCurrent()) {
-      return false;
+      return NotificationDecision.failed;
     }
-    final questions = askQuestions(card);
-    final answer = questions.isEmpty
-        ? text
-        : formatQuestionAnswers(questions, [
-            [text],
-          ]);
+    if (!cardPending(card)) return NotificationDecision.closed;
+    final input = _questionInput(card);
+    if (input == null) return NotificationDecision.failed;
+    final picked = _pickedAnswers(
+      input,
+      target,
+      field(target, 'answer')?.trim(),
+    );
+    if (picked == null) return NotificationDecision.failed;
+    final question = input.question;
+    final answer = question == null
+        ? picked.single
+        : formatQuestionAnswers([question], [picked]);
     final result = await api
         .call(
           'POST',
           '$threadPath/respond',
           body: {'requestId': request, 'behavior': 'answer', 'message': answer},
-          timeout: deadline,
+          timeout: _noticeDeadline,
         )
-        .timeout(deadline);
-    return result['outcome'] != 'unavailable';
+        .timeout(_noticeDeadline);
+    if (result['alreadySettled'] == true ||
+        result['outcome'] == 'unavailable') {
+      return NotificationDecision.closed;
+    }
+    return result['outcome'] == 'answered'
+        ? NotificationDecision.sent
+        : NotificationDecision.failed;
   } catch (_) {
-    return false;
+    return NotificationDecision.failed;
   }
 }
