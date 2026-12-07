@@ -2185,7 +2185,9 @@ void main() {
       );
       await tester.tap(find.text('알림'));
       await tester.pumpAndSettle();
-      final note = find.text(keepWords('알림은 실시간 연결이나 개인 Firebase 푸시로 받아요.'));
+      final note = find.text(
+        keepWords('컴퓨터와 실시간 연결이 유지되는 동안 기기 알림을 받아요.'),
+      );
       expect(note, findsOneWidget);
       expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
       // the note leads the tab instead of trailing the switches
