@@ -16,9 +16,10 @@
     <string name="notice_hidden">새 알림이 있어요.</string>
     <string name="notice_answer">답변</string>
     <string name="notice_answer_hint">답변 입력</string>
-    <string name="notice_pick_number">번호로 답변</string>
-    <string name="notice_pick_number_hint">선택지 번호 입력</string>
-    <string name="notice_pick_multiple_hint">번호를 쉼표로 구분 (예: 1, 3)</string>
+    <string name="notice_more_choices">선택지 더 보기</string>
+    <string name="notice_choose">선택지 고르기</string>
+    <string name="notice_submit_choices">답변 보내기</string>
+    <string name="notice_open_question">질문 열기</string>
     <string name="notice_answer_sent">답변을 보냈어요</string>
     <string name="notice_answer_failed">답변을 보내지 못했어요. 대화를 열어 확인하세요.</string>
     <string name="connection_title">MyMausApp 백그라운드 연결 중</string>

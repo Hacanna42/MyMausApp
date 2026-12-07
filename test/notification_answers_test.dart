@@ -523,7 +523,43 @@ void main() {
   });
 
   test(
-    'numbered answers validate the original choices and card state',
+    'a long choice can be submitted directly with its original text',
+    () async {
+      const choice = 'Deploy to the staging environment first';
+      final api = _Api()
+        ..row = questionWithChoices(['Skip', choice, 'Hold', 'Review']);
+      addTearDown(api.close);
+      final actions = inlineQuestion(notice, [api.row])!;
+      expect(actions['choices'], ['Skip', choice, 'Hold', 'Review']);
+      expect(actions.containsKey('choiceOrder'), isFalse);
+      expect(
+        await submitNotificationAnswer(api, {
+          ...actions,
+          'thread': api.thread,
+          'choice': choice,
+        }, isCurrent: () => true),
+        NotificationDecision.sent,
+      );
+      expect(api.sent?['message'], endsWith('A: $choice'));
+    },
+  );
+
+  test('a question set can open the matching card from its notification', () {
+    final row = questionWithChoices(['One', 'Two']);
+    final card = object(row['card'])!;
+    final questions = objects(object(card['questionRequest'])?['questions']);
+    card['questionRequest'] = {
+      'questions': [...questions, ...questions],
+    };
+    expect(inlineQuestion(notice, [row]), {
+      'request': 'request-1',
+      'messageId': 'message-1',
+      'preview': summary,
+    });
+  });
+
+  test(
+    'multiple selection rejects a one-tap answer and validates older replies',
     () async {
       final row = questionWithChoices([
         'One',
@@ -537,7 +573,17 @@ void main() {
         ...inlineQuestion(notice, [row])!,
         'thread': api.thread,
       };
-      expect(target['multiple'], true);
+      expect(
+        target['choiceOrder'],
+        jsonEncode(['One', 'Two', 'Three', 'Four']),
+      );
+      expect(
+        await submitNotificationAnswer(api, {
+          ...target,
+          'choice': 'Two',
+        }, isCurrent: () => true),
+        NotificationDecision.failed,
+      );
       Future<NotificationDecision> send(String answer) =>
           submitNotificationAnswer(api, {
             ...target,

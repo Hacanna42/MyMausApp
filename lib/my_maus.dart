@@ -480,7 +480,7 @@ class _DashboardState extends State<Dashboard> {
       );
       return;
     }
-    final focus = fromWidget ? field(target, 'messageId') : null;
+    final focus = field(target, 'messageId');
     if (item == null || store.active?.thread == thread && focus == null) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     unawaited(

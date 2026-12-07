@@ -162,12 +162,14 @@ class MainActivity : FlutterActivity() {
             if (body != null) builder.setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             if (status != null) builder.setContentText(status).setOngoing(true)
             if (opensChat) {
+                val reply = data["reply"] as? Map<*, *>
                 val launch = Intent(context, MainActivity::class.java).apply {
                     action = OPEN_CHAT
                     this.data = Uri.Builder().scheme("mymaus-notice").authority("chat")
                         .appendPath(UUID.nameUUIDFromBytes(tag.toByteArray()).toString()).build()
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     targetFields.forEach { key -> (data[key] as? String)?.let { putExtra(key, it) } }
+                    ((reply?.get("messageId") ?: data["messageId"]) as? String)?.let { putExtra("messageId", it) }
                 }
                 val open = PendingIntent.getActivity(
                     context, tag.hashCode(), launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -176,8 +178,7 @@ class MainActivity : FlutterActivity() {
                 if (data["review"] == true) builder.addAction(Notification.Action.Builder(
                     android.R.drawable.ic_dialog_info, context.getString(R.string.notice_review), open
                 ).build())
-                val reply = data["reply"] as? Map<*, *>
-                if (reply != null) addQuestionActions(context, builder, data, reply, tag)
+                if (reply != null) addQuestionActions(context, builder, data, reply, tag, open)
                 val approval = data["approval"] as? Map<*, *>
                 if (approval != null) addApprovalActions(context, builder, data, approval, tag)
             }
@@ -223,51 +224,76 @@ class MainActivity : FlutterActivity() {
         }
 
         private fun addQuestionActions(
-            context: Context, builder: Notification.Builder, data: Map<*, *>, reply: Map<*, *>, tag: String
+            context: Context, builder: Notification.Builder, data: Map<*, *>, reply: Map<*, *>, tag: String,
+            open: PendingIntent
         ) {
-            val choices = (reply["choices"] as? List<*>).orEmpty().filterIsInstance<String>()
-            val order = reply["choiceOrder"] as? String
-            if (order != null) {
-                val body = listOfNotNull(data["body"] as? String).plus(
-                    choices.mapIndexed { index, choice -> "${index + 1}. $choice" }
-                ).joinToString("\n")
-                builder.setStyle(Notification.BigTextStyle().bigText(body))
-            }
             val noticeId = UUID.nameUUIDFromBytes(tag.toByteArray()).toString()
-            fun addAction(label: String, choice: String? = null, index: Int? = null, hint: String? = null) {
+            fun addAnswer(label: String, choice: String? = null) {
                 val intent = Intent(context, NotificationAnswerReceiver::class.java).apply {
                     action = NotificationAnswerReceiver.ACTION
+                    val actionId = choice?.let { UUID.nameUUIDFromBytes(it.toByteArray()).toString() } ?: "reply"
                     this.data = Uri.Builder().scheme("mymaus-notice").authority("answer")
-                        .appendPath(noticeId).appendPath(index?.toString() ?: "reply").build()
+                        .appendPath(noticeId).appendPath(actionId).build()
                     replyFields.forEach { key ->
                         ((reply[key] ?: data[key]) as? String)?.let { putExtra(key, it) }
                     }
                     if (choice != null) putExtra(NotificationAnswerReceiver.CHOICE, choice)
-                    if (order != null) putExtra("choiceOrder", order)
                 }
                 val flags = when {
-                    hint == null -> PendingIntent.FLAG_IMMUTABLE
+                    choice != null -> PendingIntent.FLAG_IMMUTABLE
                     Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
                     else -> 0
                 }
                 val pending = PendingIntent.getBroadcast(context, 0, intent, flags or PendingIntent.FLAG_UPDATE_CURRENT)
                 val action = Notification.Action.Builder(android.R.drawable.ic_menu_send, label, pending)
                     .setAllowGeneratedReplies(false)
-                if (hint != null) {
-                    action.addRemoteInput(RemoteInput.Builder(NotificationAnswerReceiver.TEXT).setLabel(hint).build())
+                if (choice == null) {
+                    action.addRemoteInput(RemoteInput.Builder(NotificationAnswerReceiver.TEXT)
+                        .setLabel(context.getString(R.string.notice_answer_hint)).build())
                 }
                 if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
                 builder.addAction(action.build())
             }
-            if (order != null) {
-                val hint = if (reply["multiple"] == true) R.string.notice_pick_multiple_hint
-                    else R.string.notice_pick_number_hint
-                addAction(context.getString(R.string.notice_pick_number), hint = context.getString(hint))
-            } else {
-                choices.take(3).forEachIndexed { index, choice -> addAction(choice, choice, index) }
-                if (choices.size < 3 && reply["freeText"] == true) {
-                    addAction(context.getString(R.string.notice_answer), hint = context.getString(R.string.notice_answer_hint))
+            val choices = (reply["choices"] as? List<*>)?.filterIsInstance<String>()
+            val multiple = reply["choiceOrder"] is String
+            val overflow = (choices?.size ?: 0) > 3
+            val visibleChoices = if (multiple) emptyList() else choices.orEmpty().take(if (overflow) 2 else 3)
+            val whitespace = Regex("\\s+")
+            val labels = visibleChoices.map { it.trim().replace(whitespace, " ") }
+            val showChoiceList = labels.any { it.codePointCount(0, it.length) > 12 }
+            if (showChoiceList) {
+                val body = listOfNotNull(data["body"] as? String) +
+                    labels.mapIndexed { index, label -> "${index + 1}. $label" }
+                builder.setStyle(Notification.BigTextStyle().bigText(body.joinToString("\n")))
+            }
+            visibleChoices.forEachIndexed { index, choice ->
+                val label = if (showChoiceList) "${index + 1}. ${labels[index]}" else labels[index]
+                addAnswer(label, choice)
+            }
+            if (choices == null) {
+                builder.addAction(Notification.Action.Builder(
+                    android.R.drawable.ic_dialog_info, context.getString(R.string.notice_open_question), open
+                ).build())
+            } else if (multiple || overflow) {
+                val picker = Intent(context, NotificationChoicesActivity::class.java).apply {
+                    this.data = Uri.Builder().scheme("mymaus-notice").authority("choices")
+                        .appendPath(noticeId).build()
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    replyFields.forEach { key ->
+                        ((reply[key] ?: data[key]) as? String)?.let { putExtra(key, it) }
+                    }
+                    putStringArrayListExtra(NotificationChoicesActivity.OPTIONS, ArrayList(choices))
+                    putExtra(NotificationChoicesActivity.PROMPT, data["body"] as? String)
+                    if (multiple) putExtra("choiceOrder", reply["choiceOrder"] as String)
                 }
+                val pending = PendingIntent.getActivity(context, 0, picker,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val label = if (multiple) R.string.notice_choose else R.string.notice_more_choices
+                val action = Notification.Action.Builder(android.R.drawable.ic_menu_send, context.getString(label), pending)
+                if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+                builder.addAction(action.build())
+            } else if (visibleChoices.size < 3 && reply["freeText"] == true) {
+                addAnswer(context.getString(R.string.notice_answer))
             }
         }
 

@@ -16,9 +16,10 @@
     <string name="notice_hidden">You have a new notification.</string>
     <string name="notice_answer">Reply</string>
     <string name="notice_answer_hint">Type a reply</string>
-    <string name="notice_pick_number">Answer by number</string>
-    <string name="notice_pick_number_hint">Enter an option number</string>
-    <string name="notice_pick_multiple_hint">Separate numbers with commas (e.g. 1, 3)</string>
+    <string name="notice_more_choices">More choices</string>
+    <string name="notice_choose">Choose options</string>
+    <string name="notice_submit_choices">Send answer</string>
+    <string name="notice_open_question">Open question</string>
     <string name="notice_answer_sent">Reply sent</string>
     <string name="notice_answer_failed">Reply not sent. Open the chat to check.</string>
     <string name="connection_title">MyMausApp is connected in the background</string>

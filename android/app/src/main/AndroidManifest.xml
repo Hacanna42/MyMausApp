@@ -80,6 +80,12 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".NotificationChoicesActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/NotificationChoicesTheme" />
         <receiver
             android:name=".HomeStatusWidget"
             android:exported="false"

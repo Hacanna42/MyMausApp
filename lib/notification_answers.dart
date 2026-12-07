@@ -21,7 +21,6 @@ typedef _QuestionInput = ({
   AskQuestion? question,
   List<String> choices,
   bool freeText,
-  bool numbered,
 });
 
 _QuestionInput? _questionInput(Json card) {
@@ -39,17 +38,7 @@ _QuestionInput? _questionInput(Json card) {
   final multiple = question?.multiple ?? false;
   final freeText = items.singleOrNull?['custom'] != false && !multiple;
   if (choices.isEmpty && !freeText) return null;
-  return (
-    question: question,
-    choices: choices,
-    freeText: freeText,
-    numbered:
-        multiple ||
-        choices.length > 3 ||
-        choices.any(
-          (choice) => choice.runes.length > 20 || choice.contains('\n'),
-        ),
-  );
+  return (question: question, choices: choices, freeText: freeText);
 }
 
 String _singleLine(String value) =>
@@ -367,16 +356,15 @@ Json? inlineQuestion(Json notification, List<Json> messages) {
   final message = words(row, 'id');
   if (message == null || !cardPending(card)) return null;
   final input = _questionInput(card);
-  if (input == null) return null;
   return {
     'request': card['requestId'],
     'messageId': message,
     'preview': _singleLine(field(card, 'subtitle') ?? ''),
-    'choices': input.choices,
-    'freeText': input.freeText,
-    if (input.numbered) ...{
-      'choiceOrder': jsonEncode(input.choices),
-      'multiple': input.question?.multiple ?? false,
+    if (input != null) ...{
+      'choices': input.choices,
+      'freeText': input.freeText,
+      if (input.question?.multiple == true)
+        'choiceOrder': jsonEncode(input.choices),
     },
   };
 }
@@ -393,17 +381,19 @@ bool _questionPreviewMatches(Json card, String body) {
 List<String>? _pickedAnswers(_QuestionInput input, Json target, String? typed) {
   final choice = field(target, 'choice');
   final order = field(target, 'choiceOrder');
+  final multiple = input.question?.multiple == true;
   if (choice != null) {
-    return !input.numbered && input.choices.contains(choice) ? [choice] : null;
+    return !multiple && input.choices.contains(choice) ? [choice] : null;
   }
   if (typed == null || typed.isEmpty || typed.length > 2000) return null;
   if (order == null) return input.freeText ? [typed] : null;
-  if (!input.numbered || order != jsonEncode(input.choices)) return null;
+  // A notification from an older build can still carry a numbered reply.
+  if (order != jsonEncode(input.choices)) return null;
   final numbers = typed
       .split(',')
       .map((part) => int.tryParse(part.trim()))
       .toList();
-  if ((input.question?.multiple != true && numbers.length != 1) ||
+  if ((!multiple && numbers.length != 1) ||
       numbers.any(
         (number) =>
             number == null || number < 1 || number > input.choices.length,
