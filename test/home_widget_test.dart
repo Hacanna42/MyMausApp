@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mymausbot/avatar_cache.dart';
 import 'package:mymausbot/home/home_widget.dart';
 import 'package:mymausbot/home/roster.dart';
 import 'package:mymausbot/protocol.dart';
@@ -21,7 +22,116 @@ class _WidgetWorkspace extends Workspace {
   }
 }
 
+class _AvatarWorkspace extends _WidgetWorkspace {
+  final avatarCache = _IntermittentAvatarCache();
+
+  @override
+  MausApi get api => _testApi;
+  final _testApi = _AvatarApi();
+
+  @override
+  AvatarCache get avatars => avatarCache;
+}
+
+class _AvatarApi extends MausApi {
+  _AvatarApi() : super(Uri.parse('https://test.example'));
+
+  @override
+  Future<Json> call(
+    String method,
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 20),
+  }) async => {};
+}
+
+class _IntermittentAvatarCache extends AvatarCache {
+  var attempts = 0;
+  final recovered = Completer<Uint8List?>();
+
+  @override
+  Future<Uint8List?> read(
+    String key,
+    Future<Uint8List> Function() fetch, {
+    required bool persist,
+  }) async => ++attempts == 1 ? null : recovered.future;
+}
+
 void main() {
+  testWidgets('retries a failed widget avatar without a new server event', (
+    tester,
+  ) async {
+    const channel = MethodChannel('mymaus/homeWidget');
+    const origin = 'https://test.example';
+    const publishDelay = Duration(milliseconds: 250);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    Json snapshot = {};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'subscriptions') {
+        return [
+          {'kind': 'roster'},
+          {'kind': 'messages', 'origin': origin, 'bot': 'agent'},
+        ];
+      }
+      snapshot = jsonDecode(call.arguments['snapshot'] as String) as Json;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final store = _AvatarWorkspace()
+      ..starting = false
+      ..connected = true
+      ..current = Connection(Uri.parse(origin), 'QA', 'test')
+      ..bots = {
+        'agent': {
+          'id': 'agent',
+          'name': 'Agent',
+          'threadId': 'main',
+          'avatarUrl': '/api/attachments/avatar.png',
+        },
+      };
+    final feed = HomeFeed(store);
+    final widget = HomeWidgetSync(store, feed);
+    addTearDown(store.dispose);
+    addTearDown(feed.dispose);
+    addTearDown(widget.dispose);
+    await tester.pump(publishDelay);
+    expect(objects(snapshot['roster']).single['avatar'], isNull);
+    expect(store.avatarCache.attempts, 1);
+
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pump(publishDelay);
+    expect(store.avatarCache.attempts, 2);
+
+    await tester.runAsync(() async {
+      store.avatarCache.recovered.complete(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4b8gARAwQCgAlSgTBaKNGsAAAAABJRU5ErkJggg==',
+        ),
+      );
+      await tester.pump(publishDelay);
+      for (var i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump(publishDelay);
+        if (objects(snapshot['roster']).single['avatar'] != null) break;
+      }
+    });
+    final photo = objects(snapshot['roster']).single['avatar'];
+    expect(photo, isNotNull);
+    expect(snapshot['chats']['agent']['avatar'], photo);
+
+    store.connected = false;
+    store.changed();
+    await tester.pump(publishDelay);
+    expect(snapshot['state'], 'offline');
+    store.connected = true;
+    store.changed();
+    await tester.pump(publishDelay);
+    expect(objects(snapshot['roster']).single['avatar'], photo);
+    expect(store.avatarCache.attempts, 2);
+    await tester.pump(publishDelay);
+  });
+
   testWidgets(
     'publishes app-ordered agents with statuses and clears on disconnect',
     (tester) async {

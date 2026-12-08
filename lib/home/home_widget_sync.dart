@@ -113,6 +113,21 @@ class _WidgetThread {
   }
 }
 
+class _WidgetAvatar {
+  static const retryDelays = [Duration(seconds: 11), Duration(seconds: 30)];
+
+  int attempts = 0;
+  bool loading = false;
+  String? picture;
+  Timer? retry;
+
+  bool get canLoad =>
+      picture == null &&
+      !loading &&
+      retry == null &&
+      attempts <= retryDelays.length;
+}
+
 /// Shares a small launcher snapshot from the same connection as the roster.
 class HomeWidgetSync {
   HomeWidgetSync(this.store, this.feed) {
@@ -134,11 +149,12 @@ class HomeWidgetSync {
   final HomeFeed feed;
   final _threads = <String, _WidgetThread>{};
   final _loads = <_WidgetThread>{};
-  final _avatars = <String, String?>{};
+  final _avatars = <String, _WidgetAvatar>{};
   final _resolved = <(String, String)>{};
   StreamSubscription<Json>? _frames;
   Timer? _update;
   MausApi? _api;
+  MausApi? _avatarApi;
   List<Json> _subscriptions = const [];
   Json? _palette;
   String? _language;
@@ -281,16 +297,21 @@ class HomeWidgetSync {
     Connection connection,
     MausApi api,
     String url,
+    _WidgetAvatar avatar,
   ) async {
-    // Mark the request before awaiting it so multiple widgets share it.
-    _avatars[url] = null;
+    avatar.loading = true;
+    final attempt = avatar.attempts++;
+    bool current() =>
+        !_disposed &&
+        identical(store.api, api) &&
+        identical(_avatars[url], avatar);
     try {
       final bytes = await store.avatars.read(
         AvatarCache.key(connection, url),
         () => api.readImage(url),
         persist: store.cacheChats,
       );
-      if (bytes == null) return;
+      if (bytes == null || !current()) return;
       final codec = await ui.instantiateImageCodec(
         bytes,
         targetWidth: 80,
@@ -301,10 +322,8 @@ class HomeWidgetSync {
         final image = (await codec.getNextFrame()).image;
         try {
           final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          if (data != null &&
-              identical(_api, api) &&
-              _avatars.containsKey(url)) {
-            _avatars[url] = base64Encode(data.buffer.asUint8List());
+          if (data != null && current()) {
+            avatar.picture = base64Encode(data.buffer.asUint8List());
             _schedule();
           }
         } finally {
@@ -315,6 +334,17 @@ class HomeWidgetSync {
       }
     } on Exception {
       // The launcher uses the agent's initial when an image is unavailable.
+    } finally {
+      avatar.loading = false;
+      if (current() &&
+          avatar.picture == null &&
+          attempt < _WidgetAvatar.retryDelays.length) {
+        // Allow the shared avatar cache's failure cooldown to expire first.
+        avatar.retry = Timer(_WidgetAvatar.retryDelays[attempt], () {
+          avatar.retry = null;
+          _schedule();
+        });
+      }
     }
   }
 
@@ -322,9 +352,14 @@ class HomeWidgetSync {
     final connection = store.current;
     final origin = connection?.origin.toString();
     final api = store.connected ? store.api : null;
+    if (!identical(_avatarApi, store.api)) {
+      _pruneAvatars((_, _) => true);
+      _avatarApi = store.api;
+    } else if (api == null && _api != null) {
+      _pruneAvatars((_, avatar) => avatar.picture == null);
+    }
     if (!store.connected || !identical(_api, api)) {
       _threads.clear();
-      _avatars.clear();
       _resolved.clear();
       _api = api;
     }
@@ -416,14 +451,18 @@ class HomeWidgetSync {
       final wantedAvatars = <String>{};
       Json person(Json item, String name) {
         final url = field(item, 'avatarUrl');
+        String? picture;
         if (url != null &&
+            url.isNotEmpty &&
             item['avatarCrop'] != 'mascot' &&
             api != null &&
             connection != null) {
           wantedAvatars.add(url);
-          if (!_avatars.containsKey(url)) {
-            unawaited(_loadAvatar(connection, api, url));
+          final avatar = _avatars.putIfAbsent(url, _WidgetAvatar.new);
+          if (avatar.canLoad) {
+            unawaited(_loadAvatar(connection, api, url, avatar));
           }
+          picture = avatar.picture;
         }
         return {
           'name': _snippet(name, 60),
@@ -433,7 +472,7 @@ class HomeWidgetSync {
             'avatarIcon': icon.codePoint,
             'avatarShape': field(item, 'mascotBody'),
           },
-          'avatar': ?_avatars[url],
+          'avatar': ?picture,
           if (field(item, 'color') case final color?)
             'tint': botColor(color).toARGB32(),
         };
@@ -552,7 +591,7 @@ class HomeWidgetSync {
             'target': target(bot, thread),
           },
       };
-      _avatars.removeWhere((url, _) => !wantedAvatars.contains(url));
+      _pruneAvatars((url, _) => !wantedAvatars.contains(url));
     }
     final next = jsonEncode(snapshot);
     if (_last == next) return;
@@ -564,6 +603,14 @@ class HomeWidgetSync {
     } on MissingPluginException {
       // The launcher bridge is not part of the Flutter test runner.
     }
+  }
+
+  void _pruneAvatars(bool Function(String, _WidgetAvatar) remove) {
+    _avatars.removeWhere((url, avatar) {
+      if (!remove(url, avatar)) return false;
+      avatar.retry?.cancel();
+      return true;
+    });
   }
 
   List<Json> _chatMessages(_WidgetThread? thread) {
@@ -582,6 +629,7 @@ class HomeWidgetSync {
     store.removeListener(_schedule);
     feed.removeListener(_schedule);
     _update?.cancel();
+    _pruneAvatars((_, _) => true);
     unawaited(_frames?.cancel());
     if (_frames != null) homeWidgetChannel.setMethodCallHandler(null);
   }
