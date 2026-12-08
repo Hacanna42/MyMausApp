@@ -28,12 +28,17 @@ final _measured = <String, double>{};
 /// through `appHost`, which stamps each message with [nonce]. The sandboxed
 /// app frame can see the raw channel but not the nonce, so it cannot forge
 /// the host's calls (open a link, send a message) around the bridge's checks.
-String appHostHtml(String template, String nonce) => template.replaceFirst(
-  '<script id="mausbot-app-host">',
-  '<script>(()=>{const n=window.mausNative,k=${jsonEncode(nonce)};'
-      'window.appHost={postMessage:m=>n.postMessage(JSON.stringify({k,m}))};'
-      '})()</script><script id="mausbot-app-host">',
-);
+String appHostHtml(String template, String nonce) => template
+    .replaceFirst(
+      '</head>',
+      '<style>html[data-expanded] iframe{height:100vh!important}</style></head>',
+    )
+    .replaceFirst(
+      '<script id="mausbot-app-host">',
+      '<script>(()=>{const n=window.mausNative,k=${jsonEncode(nonce)};'
+          'window.appHost={postMessage:m=>n.postMessage(JSON.stringify({k,m}))};'
+          '})()</script><script id="mausbot-app-host">',
+    );
 
 /// The message a host page sent, when it carries [nonce]; null for anything
 /// else, including a forged message from the app frame.
@@ -89,6 +94,8 @@ class AppCard extends StatefulWidget {
 
 class _AppCardState extends State<AppCard> {
   static Future<String>? _template;
+  final _viewKey = GlobalKey();
+  PageRoute<void>? _expanded;
   WebViewController? _web;
   Json? _document;
   MausApi? _documentApi;
@@ -116,6 +123,53 @@ class _AppCardState extends State<AppCard> {
     } else {
       _loading = false;
     }
+  }
+
+  @override
+  void dispose() {
+    final route = _expanded;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    super.dispose();
+  }
+
+  Future<void> _expand(WebViewController web, String title) async {
+    if (_expanded != null) return;
+    final anchor = (context.findRenderObject() as RenderBox).localToGlobal(
+      Offset.zero,
+    );
+    // A zero-duration transition keeps the platform view in a single route
+    // at a time. Its GlobalKey lets it keep the live page as it moves.
+    final route = PageRouteBuilder<void>(
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, _, _) => DisplayFeatureSubScreen(
+        anchorPoint: anchor,
+        child: Scaffold(
+          appBar: AppBar(title: Text(title), leading: const CloseButton()),
+          body: SafeArea(top: false, child: _webView(web, expanded: true)),
+        ),
+      ),
+    );
+    setState(() => _expanded = route);
+    _setExpandedViewport(true);
+    await Navigator.of(context, rootNavigator: true).push(route);
+    if (!mounted) return;
+    _setExpandedViewport(false);
+    setState(() => _expanded = null);
+  }
+
+  void _setExpandedViewport(bool expanded) {
+    unawaited(
+      _web
+          ?.runJavaScript(
+            "document.documentElement.toggleAttribute('data-expanded', $expanded)",
+          )
+          .catchError((Object _) {}),
+    );
   }
 
   static String _randomNonce() {
@@ -256,7 +310,7 @@ class _AppCardState extends State<AppCard> {
         setState(() => _loading = false);
       case 'size':
         final height = message['height'];
-        if (height is num && height > 0) {
+        if (_expanded == null && height is num && height > 0) {
           _measured[_sizeKey] = height.toDouble();
           setState(() {
             _height = height.toDouble();
@@ -276,6 +330,26 @@ class _AppCardState extends State<AppCard> {
           );
         }
     }
+  }
+
+  Widget _webView(WebViewController web, {required bool expanded}) {
+    // Move the live view between the two routes so drafts and the
+    // page's bridge survive opening or closing the expanded view.
+    return Listener(
+      key: _viewKey,
+      onPointerDown: (_) =>
+          unawaited(_run('engaged', [DateTime.now().millisecondsSinceEpoch])),
+      child: WebViewWidget(
+        controller: web,
+        gestureRecognizers: expanded
+            ? {Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new)}
+            : {
+                Factory<HorizontalDragGestureRecognizer>(
+                  HorizontalDragGestureRecognizer.new,
+                ),
+              },
+      ),
+    );
   }
 
   Future<void> _answer(String id, String? op, Json params, int openId) async {
@@ -518,6 +592,12 @@ class _AppCardState extends State<AppCard> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (web != null && blocked == null && !_loading && _failure == null)
+            IconButton(
+              tooltip: tr('전체 화면으로 열기', 'Open full screen'),
+              onPressed: () => unawaited(_expand(web, title)),
+              icon: const Icon(Icons.open_in_full),
+            ),
           if (blocked == null && !_loading && words(app, 'doc') != null)
             IconButton(
               tooltip: tr('앱 새로고침', 'Reload app'),
@@ -550,26 +630,8 @@ class _AppCardState extends State<AppCard> {
               height: _height,
               child: Stack(
                 children: [
-                  if (web != null)
-                    Positioned.fill(
-                      child: Listener(
-                        // A touch counts as engagement: only then may the
-                        // page open links or send messages.
-                        onPointerDown: (_) => unawaited(
-                          _run('engaged', [
-                            DateTime.now().millisecondsSinceEpoch,
-                          ]),
-                        ),
-                        child: WebViewWidget(
-                          controller: web,
-                          gestureRecognizers: {
-                            Factory<HorizontalDragGestureRecognizer>(
-                              HorizontalDragGestureRecognizer.new,
-                            ),
-                          },
-                        ),
-                      ),
-                    ),
+                  if (web != null && _expanded == null)
+                    Positioned.fill(child: _webView(web, expanded: false)),
                   if (_loading)
                     Center(
                       child: SizedBox.square(
