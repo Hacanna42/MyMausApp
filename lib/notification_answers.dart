@@ -42,6 +42,30 @@ _QuestionInput? _questionInput(Json card) {
   return (question: question, choices: choices, freeText: freeText);
 }
 
+String? _questionSequence(Json card) {
+  final items = objects(object(card['questionRequest'])?['questions']);
+  final questions = askQuestions(card);
+  if (questions.length < 2 || questions.length != items.length) return null;
+  for (final question in questions) {
+    final labels = question.options.map((option) => option.label).toSet();
+    if (question.multiple ||
+        labels.isEmpty ||
+        labels.length > 3 ||
+        labels.length != question.options.length) {
+      return null;
+    }
+  }
+  return jsonEncode([
+    for (final (index, question) in questions.indexed)
+      {
+        'question': question.question,
+        'header': ?question.header,
+        'choices': question.options.map((option) => option.label).toList(),
+        'freeText': items[index]['custom'] != false,
+      },
+  ]);
+}
+
 String _singleLine(String value) =>
     value.trim().replaceAll(RegExp(r'\s+'), ' ');
 
@@ -365,10 +389,12 @@ Json? inlineQuestion(Json notification, List<Json> messages) {
   final message = words(row, 'id');
   if (message == null || !cardPending(card)) return null;
   final input = _questionInput(card);
+  final sequence = input == null ? _questionSequence(card) : null;
   return {
     'request': card['requestId'],
     'messageId': message,
     'preview': _singleLine(field(card, 'subtitle') ?? ''),
+    'sequence': ?sequence,
     if (input != null) ...{
       'choices': input.choices,
       'freeText': input.freeText,
@@ -440,6 +466,37 @@ List<String>? _notificationAnswers(_QuestionInput input, Json target) {
   ];
 }
 
+String? _sequenceAnswer(Json card, String sequence, Json target) {
+  if (sequence != _questionSequence(card)) return null;
+  final questions = askQuestions(card);
+  final picks = objects(jsonDecode(field(target, 'sequenceAnswers') ?? 'null'));
+  if (picks.length != questions.length) return null;
+  final items = objects(object(card['questionRequest'])?['questions']);
+  final answers = <List<String>>[];
+  for (final (index, question) in questions.indexed) {
+    final input = (
+      question: question,
+      choices: question.options.map((option) => option.label).toList(),
+      freeText: items[index]['custom'] != false,
+    );
+    final picked = _notificationAnswers(input, picks[index]);
+    if (picked == null) return null;
+    answers.add(picked);
+  }
+  return formatQuestionAnswers(questions, answers);
+}
+
+String? _singleQuestionAnswer(Json card, Json target) {
+  final input = _questionInput(card);
+  if (input == null) return null;
+  final picked = _notificationAnswers(input, target);
+  if (picked == null) return null;
+  final question = input.question;
+  return question == null
+      ? picked.single
+      : formatQuestionAnswers([question], [picked]);
+}
+
 Future<NotificationDecision> submitNotificationAnswer(
   MausApi api,
   Json target, {
@@ -468,14 +525,11 @@ Future<NotificationDecision> submitNotificationAnswer(
       return NotificationDecision.failed;
     }
     if (!cardPending(card)) return NotificationDecision.closed;
-    final input = _questionInput(card);
-    if (input == null) return NotificationDecision.failed;
-    final picked = _notificationAnswers(input, target);
-    if (picked == null) return NotificationDecision.failed;
-    final question = input.question;
-    final answer = question == null
-        ? picked.single
-        : formatQuestionAnswers([question], [picked]);
+    final sequence = field(target, 'sequence');
+    final answer = sequence == null
+        ? _singleQuestionAnswer(card, target)
+        : _sequenceAnswer(card, sequence, target);
+    if (answer == null) return NotificationDecision.failed;
     final result = await api
         .call(
           'POST',

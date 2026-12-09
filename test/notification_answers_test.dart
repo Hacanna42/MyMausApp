@@ -652,12 +652,15 @@ void main() {
     },
   );
 
-  test('a question set can open the matching card from its notification', () {
+  test('a question set with multiple selection still opens the card', () {
     final row = questionWithChoices(['One', 'Two']);
     final card = object(row['card'])!;
     final questions = objects(object(card['questionRequest'])?['questions']);
     card['questionRequest'] = {
-      'questions': [...questions, ...questions],
+      'questions': [
+        ...questions,
+        {...questions.single, 'multiSelect': true},
+      ],
     };
     expect(inlineQuestion(notice, [row]), {
       'request': 'request-1',
@@ -665,6 +668,90 @@ void main() {
       'preview': summary,
     });
   });
+
+  test(
+    'a sequence submits all answers to the original question card',
+    () async {
+      const second = 'When should it ship?';
+      final row = questionWithChoices(['One', 'Two']);
+      final card = object(row['card'])!;
+      final first = objects(
+        object(card['questionRequest'])?['questions'],
+      ).single;
+      final next = {
+        'question': second,
+        'header': 'Release',
+        'options': [
+          {'label': 'Now'},
+          {'label': 'Later'},
+        ],
+      };
+      card['questionRequest'] = {
+        'questions': [first, next],
+      };
+      final api = _Api()..row = row;
+      addTearDown(api.close);
+      final reply = inlineQuestion(notice, [row])!;
+      expect(jsonDecode(reply['sequence'] as String), [
+        {
+          'question': summary,
+          'choices': ['One', 'Two'],
+          'freeText': false,
+        },
+        {
+          'question': second,
+          'header': 'Release',
+          'choices': ['Now', 'Later'],
+          'freeText': true,
+        },
+      ]);
+      final target = {...reply, 'thread': api.thread};
+      Future<NotificationDecision> send(List<Json> picks) =>
+          submitNotificationAnswer(api, {
+            ...target,
+            'sequenceAnswers': jsonEncode(picks),
+          }, isCurrent: () => true);
+
+      expect(
+        await send([
+          {'choice': 'Two'},
+        ]),
+        NotificationDecision.failed,
+      );
+      expect(
+        await send([
+          {'choice': 'Two'},
+          {'choice': 'Invalid'},
+        ]),
+        NotificationDecision.failed,
+      );
+      expect(api.sent, isNull);
+
+      final picks = [
+        {'choice': 'Two'},
+        {'choice': 'Later'},
+      ];
+      card['questionRequest'] = {
+        'questions': [next, first],
+      };
+      expect(await send(picks), NotificationDecision.failed);
+      expect(api.sent, isNull);
+      card['questionRequest'] = {
+        'questions': [first, next],
+      };
+      expect(await send(picks), NotificationDecision.sent);
+      expect(api.sent, {
+        'requestId': 'request-1',
+        'behavior': 'answer',
+        'message':
+            '$answerPreamble\n\nQ: $summary\nA: Two\n\nQ: $second\nA: Later',
+      });
+      card['answered'] = 'answer';
+      api.sent = null;
+      expect(await send(picks), NotificationDecision.closed);
+      expect(api.sent, isNull);
+    },
+  );
 
   test(
     'multiple selection rejects a one-tap answer and validates older replies',

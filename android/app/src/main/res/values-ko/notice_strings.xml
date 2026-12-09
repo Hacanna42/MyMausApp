@@ -23,4 +23,5 @@
     <string name="connection_title">MyMausApp 백그라운드 연결 중</string>
     <string name="connection_text">컴퓨터에서 오는 답장과 요청을 받고 있어요.</string>
     <string name="document_unreadable">PDF를 읽을 수 없어요.</string>
+    <string name="notice_question_retry">답변을 보내지 못했어요. 다시 선택해 주세요.</string>
 </resources>

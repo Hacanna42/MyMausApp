@@ -49,6 +49,7 @@ class MainActivity : FlutterActivity() {
         const val NOTIFICATION_PERMISSION = 931
         val targetFields = listOf("origin", "thread", "bot", "group")
         private val replyFields = targetFields + listOf("id", "request", "messageId", "preview")
+        private val questionSequenceFields = listOf("sequence", "title", "channel")
         private val approvalFields = replyFields + listOf("summary", "title")
         private val answering = mutableMapOf<String, Any>()
         private var sharedEngine: FlutterEngine? = null
@@ -68,6 +69,16 @@ class MainActivity : FlutterActivity() {
             val origin = data["origin"] as? String ?: return
             val manager = context.getSystemService(NotificationManager::class.java)
             if (!manager.areNotificationsEnabled()) return
+            val reply = data["reply"] as? Map<*, *>
+            if (reply != null) {
+                val target = data + reply
+                val sequence = QuestionNoticeSequence.from(context, target)
+                if (sequence != null) {
+                    val index = sequence.start().size
+                    showNotification(context, manager, sequence.notice(target, index), sequence.stepTag(index))
+                    return
+                }
+            }
             val tag = "$origin/$id"
             val body = data["body"] as? String
             val approval = data["approval"] != null || data["review"] == true
@@ -245,6 +256,7 @@ class MainActivity : FlutterActivity() {
         ) {
             val noticeId = UUID.nameUUIDFromBytes(tag.toByteArray()).toString()
             val choices = (reply["choices"] as? List<*>)?.filterIsInstance<String>()
+            val sequence = reply["sequence"] as? String
             val multiple = reply["choiceOrder"] is String
             val visibleChoices = if (multiple) emptyList() else choices.orEmpty().take(3)
             fun answerAction(label: String, choice: String? = null, watchReply: Boolean = false): Notification.Action {
@@ -263,6 +275,12 @@ class MainActivity : FlutterActivity() {
                         .appendPath(noticeId).appendPath(actionId).build()
                     replyFields.forEach { key ->
                         ((reply[key] ?: data[key]) as? String)?.let { putExtra(key, it) }
+                    }
+                    if (sequence != null) {
+                        putExtra("sequence", sequence)
+                        putExtra("sequenceStep", reply["sequenceStep"] as Int)
+                        putExtra("title", reply["sequenceTitle"] as? String)
+                        putExtra("channel", data["channel"] as? String)
                     }
                     if (choice != null) putExtra(NotificationAnswerReceiver.CHOICE, choice)
                 }
@@ -414,6 +432,13 @@ class MainActivity : FlutterActivity() {
                 intent.hasExtra(NotificationAnswerReceiver.CHOICE) -> mapOf("choice" to answer)
                 else -> mapOf("answer" to answer)
             }
+            if (intent.hasExtra("sequence")) {
+                val metadata = questionSequenceFields.mapNotNull { key ->
+                    intent.getStringExtra(key)?.let { key to it }
+                }.toMap()
+                answerSequence(context, target + metadata, intent.getIntExtra("sequenceStep", -1), input, done)
+                return
+            }
             val order = intent.getStringExtra("choiceOrder")
             val payload = target + input + if (order == null) emptyMap() else mapOf("choiceOrder" to order)
             deliverNotificationAction("$origin/$thread/$request", "answer", payload, done) { result ->
@@ -423,6 +448,48 @@ class MainActivity : FlutterActivity() {
                     "closed", "sent" -> manager.cancel(tag, 0)
                     else -> if (manager.areNotificationsEnabled()) showNotification(context, manager,
                         notice + ("title" to context.getString(R.string.notice_answer_failed)), tag)
+                }
+            }
+        }
+
+        private fun answerSequence(
+            context: Context, target: Map<String, String>, index: Int, input: Map<String, Any>, done: () -> Unit
+        ) {
+            val sequence = QuestionNoticeSequence.from(context, target)
+            val previous = sequence?.current()
+            val choice = input["choice"] as? String
+            if (sequence == null || previous == null || previous.size != index ||
+                (choice != null && choice !in sequence.choices(index))) {
+                done()
+                return
+            }
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val tag = sequence.stepTag(index)
+            val answers = previous + listOf(input)
+            if (!sequence.isLast(index)) {
+                try {
+                    sequence.save(answers)
+                    manager.cancel(tag, 0)
+                    if (manager.areNotificationsEnabled()) {
+                        val next = index + 1
+                        showNotification(context, manager, sequence.notice(target, next), sequence.stepTag(next))
+                    }
+                } finally {
+                    done()
+                }
+                return
+            }
+            val payload = target + ("sequenceAnswers" to sequence.encodeAnswers(answers).toString())
+            deliverNotificationAction(sequence.tag, "answer", payload, done) { result ->
+                when (result) {
+                    "closed", "sent" -> {
+                        sequence.clear()
+                        manager.cancel(tag, 0)
+                    }
+                    else -> if (manager.areNotificationsEnabled()) {
+                        val error = context.getString(R.string.notice_question_retry)
+                        showNotification(context, manager, sequence.notice(target, index, error), tag)
+                    }
                 }
             }
         }
