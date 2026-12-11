@@ -276,23 +276,37 @@ class _BotProfilePageState extends State<BotProfilePage> {
   Future<void> _applyModel() async {
     final selection = draft;
     if (selection == null || savingModel) return;
+    final thread =
+        widget.threadId ?? field(bot, 'threadId') ?? field(bot, 'mainThreadId');
+    final model = selectionJson(selection);
     setState(() => savingModel = true);
     final saved = await _patch(
-      '$_path/model',
-      selectionJson(selection),
+      thread == null ? '$_path/model' : '$_path/tasks/${routeId(thread)}',
+      thread == null
+          ? model
+          : {
+              'modelSelection': model,
+              'updateBotDefault': true,
+              'requireAvailableModel': true,
+            },
       tr('모델을 바꾸지 못했어요.', 'Couldn\'t change the model.'),
     );
+    if (!mounted) return;
     if (saved != null) {
-      _savedModel = draft = saved['modelSelection'] is Map
-          ? selectionOf(saved)
-          : selection;
-      applyBot(widget.store, {
-        ...saved,
-        if (saved['modelSelection'] is! Map)
-          'modelSelection': selectionJson(selection),
-      });
+      if (object(saved['modelSelection']) != null) {
+        _savedModel = draft = selectionOf(saved);
+        applyBot(widget.store, saved);
+      } else {
+        notice(
+          context,
+          tr(
+            '모델이 저장됐는지 확인할 수 없어요. 프로필을 다시 열어 주세요.',
+            'Could not confirm the saved model. Reopen this profile.',
+          ),
+        );
+      }
     }
-    if (mounted) setState(() => savingModel = false);
+    setState(() => savingModel = false);
   }
 
   Future<void> _upload() async {

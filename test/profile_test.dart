@@ -566,6 +566,102 @@ void main() {
       expect(find.text('배정 안 됨'), findsOneWidget);
     });
 
+    testWidgets('bot default model names the thread shown on the phone', (
+      tester,
+    ) async {
+      const original = {'instanceId': 'a', 'model': 'm1'};
+      const picked = {'instanceId': 'a', 'model': 'm2', 'effort': 'high'};
+      const separate = {'instanceId': 'a', 'model': 'm3'};
+      final bot = <String, dynamic>{
+        'id': 'b1',
+        'name': 'Scout',
+        'threadId': 'desktop',
+        'modelSelection': original,
+        'tasks': [
+          {'threadId': 'desktop', 'modelSelection': separate},
+          {'threadId': 'phone', 'modelSelection': original},
+        ],
+      };
+      final saved = {
+        ...bot,
+        'modelSelection': picked,
+        'tasks': [
+          {'threadId': 'desktop', 'modelSelection': separate},
+          {'threadId': 'phone', 'modelSelection': picked},
+        ],
+      };
+      final api = FakeApi({
+        'GET /api/instances': (_) => {
+          'instances': [
+            engine('a', models: ['m1', 'm2', 'm3']),
+          ],
+        },
+        'PATCH /api/bots/b1/model': (_) => const ApiError(409),
+        'PATCH /api/bots/b1/tasks/phone': (_) => {'bot': saved},
+      });
+      addTearDown(api.close);
+      final store = storeWith(bot);
+      addTearDown(store.dispose);
+
+      Widget profile() => host(
+        BotProfilePage(
+          store: store,
+          botId: 'b1',
+          threadId: 'phone',
+          initialTab: BotProfileTab.model,
+          api: api,
+        ),
+      );
+      await tester.pumpWidget(profile());
+      await tester.pumpAndSettle();
+
+      final model = find.byKey(const ValueKey('model-a'));
+      await tester.ensureVisible(model);
+      await tester.tap(model);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Model m2').last);
+      await tester.pumpAndSettle();
+      final high = find.widgetWithText(ChoiceChip, '높음');
+      await tester.ensureVisible(high);
+      await tester.tap(high);
+      await tester.pumpAndSettle();
+      final apply = find.text('모델 적용');
+      await tester.ensureVisible(apply);
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+
+      final write = api.sent.singleWhere(
+        (request) => request.method == 'PATCH',
+      );
+      expect(write.path, '/api/bots/b1/tasks/phone');
+      expect(write.body, {
+        'modelSelection': picked,
+        'updateBotDefault': true,
+        'requireAvailableModel': true,
+      });
+      expect(store.bots['b1']?['modelSelection'], picked);
+      expect(
+        objects(store.bots['b1']?['tasks']).first['modelSelection'],
+        separate,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(profile());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(model);
+      expect(
+        find.descendant(of: model, matching: find.text('Model m2')),
+        findsWidgets,
+      );
+      expect(tester.widget<ChoiceChip>(high).selected, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '모델 적용'))
+            .onPressed,
+        isNull,
+      );
+    });
+
     testWidgets(
       'profile tabs show the active bot’s activity, routines and model',
       (tester) async {

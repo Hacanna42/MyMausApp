@@ -40,6 +40,8 @@ flutter test --no-pub --reporter expanded
 
 휴대폰 연결은 컴퓨터의 companion 프록시를 거치며 `x-openmausbot-companion: 1`이 붙어요. 서버는 이 요청의 `PATCH /api/bots/:id`에서 겉모습 필드(`CLIENT_BOT_PATCH_FIELDS`)만 받고 `chiefOfStaff`, `mainThreadChoice`는 403으로 거절해요("change it on the host computer"). 그래서 앱은 두 설정을 표시하고, 지정 버튼을 누르면 요청을 보내지 않고 컴퓨터에서 바꾸라고 안내해요. 라이브 테스트는 채팅 전용 토큰으로 두 설정을 바꿀 수 없는지 확인해요.
 
+모바일에서 기본 모델을 바꾸는 경로는 OpenMausBot `7a003176a66b2937b02fee7bd9c550b31b99d714`의 스레드 변경 규격을 따르고, 격리 서버 `0.1.201`에서 확인했어요. 두 스레드가 있는 QA 봇에서 `PATCH /api/bots/:id/model`은 `409`를 반환해요. 에이전트 프로필의 **모델 적용**은 화면의 스레드 ID를 담은 `PATCH /api/bots/:id/tasks/:threadId`에 `updateBotDefault: true`를 보내요. 다시 프로필을 열고 기본 모델과 생각 깊이가 저장됐는지, 다른 스레드에 직접 지정한 모델이 유지됐는지 확인해요.
+
 환경 변수를 생략하면 해당 서버가 필요한 라이브 테스트 5개와 상호운용 테스트 3개를 각각 건너뛰어요. 공개 벡터와 로컬 재연결 테스트는 기본 실행에도 포함돼요.
 
 ## 이번 QA 범위
