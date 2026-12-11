@@ -167,6 +167,7 @@ Future<Json?> notificationRequest(
   MausApi api,
   Json notification, {
   List<Json> liveQuestions = const [],
+  bool forDisplay = false,
 }) async {
   final thread = words(notification, 'threadId');
   if (thread == null) return null;
@@ -181,7 +182,10 @@ Future<Json?> notificationRequest(
       for (final row in liveQuestions) ?field(row, 'id'): row,
       for (final row in messages) ?field(row, 'id'): row,
     };
-    return inlineQuestion(notification, byId.values.toList());
+    final rows = byId.values.toList();
+    if (!forDisplay) return inlineQuestion(notification, rows);
+    final message = field(_notificationQuestionRow(notification, rows), 'id');
+    return {'messageId': ?message, ...?inlineQuestion(notification, rows)};
   }
   return inlineApproval(notification, messages);
 }
@@ -357,7 +361,7 @@ Future<NotificationDecision> submitNotificationDecision(
 
 /// The notification has no request ID. Resolve it against the transcript,
 /// counting already answered cards too so a repeat can't steal an old notice.
-Json? inlineQuestion(Json notification, List<Json> messages) {
+Json? _notificationQuestionRow(Json notification, List<Json> messages) {
   final body = field(notification, 'body') ?? '';
   final at = notification['at'];
   final group = field(notification, 'groupId');
@@ -369,10 +373,11 @@ Json? inlineQuestion(Json notification, List<Json> messages) {
   }
   final rows = messages
       .where((row) {
-        final card = _questionCard(row);
+        final card = object(row['card']);
         final sender = field(object(row['from']), 'botId');
         final cardAt = row['at'];
         return card != null &&
+            card['requestType'] == 'question' &&
             cardAt is num &&
             cardAt <= at &&
             at - cardAt <= 2500 &&
@@ -383,11 +388,14 @@ Json? inlineQuestion(Json notification, List<Json> messages) {
       })
       .take(2)
       .toList();
-  if (rows.length != 1) return null;
-  final row = rows.single;
-  final card = object(row['card'])!;
+  return rows.singleOrNull;
+}
+
+Json? inlineQuestion(Json notification, List<Json> messages) {
+  final row = _notificationQuestionRow(notification, messages);
+  final card = _questionCard(row);
   final message = words(row, 'id');
-  if (message == null || !cardPending(card)) return null;
+  if (message == null || card == null || !cardPending(card)) return null;
   final input = _questionInput(card);
   final sequence = input == null ? _questionSequence(card) : null;
   return {

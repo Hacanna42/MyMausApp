@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -164,6 +165,91 @@ void main() {
     expect(await answer(), NotificationDecision.failed);
     expect(api.sent, isNull);
   });
+
+  test(
+    'opening a chat suppresses only its in-flight reply and seen card',
+    () async {
+      const channel = MethodChannel('mymaus/notifications');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final posted = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'show') {
+          posted.add((call.arguments as Map)['id'] as String);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final connection = Connection(
+        Uri.parse('https://notice-race.test'),
+        'QA',
+        'token',
+      );
+      final settings = AppSettings();
+      addTearDown(settings.dispose);
+      final api = _Api();
+      addTearDown(api.close);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      api.row = {...question, 'at': now - 50};
+      final avatarGate = Completer<Uint8List?>();
+      Future<void> show(
+        String id,
+        String thread,
+        String kind, {
+        bool routine = false,
+      }) => LiveNotifications.show(
+        {
+          'notification': {
+            'id': id,
+            'kind': kind,
+            'threadId': thread,
+            'botId': 'bot',
+            'at': now,
+            'body': summary,
+            if (routine) 'routine': true,
+          },
+        },
+        connection,
+        settings,
+        requestApi: kind == 'question' ? api : null,
+        avatar: (_) => avatarGate.future,
+      );
+
+      final results = [
+        show('read-reply', api.thread, 'done'),
+        show('read-question', api.thread, 'question'),
+        show('other-tab', 'other-thread', 'done'),
+        show('routine', api.thread, 'done', routine: true),
+      ];
+      await LiveNotifications.dismissRead(
+        connection.origin.toString(),
+        api.thread,
+        chat: true,
+        questions: {'message-1'},
+      );
+      avatarGate.complete(null);
+      await Future.wait(results);
+      expect(posted, unorderedEquals(['other-tab', 'routine']));
+    },
+  );
+
+  test(
+    'a question that needs in-app review keeps its message identity',
+    () async {
+      final api = _Api()
+        ..row = {
+          ...question,
+          'card': {...object(question['card'])!, 'fixedOptions': true},
+        };
+      addTearDown(api.close);
+      final result = await notificationRequest(api, {
+        ...notice,
+        'threadId': api.thread,
+      }, forDisplay: true);
+      expect(result, {'messageId': 'message-1'});
+    },
+  );
 
   test('widget approval choices are limited to compatible cards', () async {
     final api = _Api()

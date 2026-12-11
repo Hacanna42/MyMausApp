@@ -79,8 +79,8 @@ class _SettingsPageState extends State<SettingsPage> {
       SnackBar(
         content: Text(
           tr(
-            'Android 설정에서 MyMausApp 알림을 허용해 주세요.',
-            'Allow MyMausApp notifications in Android settings.',
+            '휴대폰 설정에서 MyMausApp 알림을 허용해 주세요.',
+            'Allow MyMausApp notifications in your phone settings.',
           ),
         ),
         action: SnackBarAction(
@@ -423,27 +423,28 @@ class _SettingsPageState extends State<SettingsPage> {
         _SettingsGroup(
           tr('기기 알림', 'Phone notifications'),
           children: [
-            SwitchListTile(
-              title: Text(
-                tr('백그라운드에서도 연결 유지', 'Stay connected in the background'),
-              ),
-              secondary: const Icon(Icons.sync_rounded),
-              subtitle: Text(
-                tr(
-                  '최근 앱에서 이 앱을 닫거나 화면을 꺼도 답장과 요청을 받고 위젯을 갱신해요. 연결 상태는 Android 알림창에서 확인할 수 있어요.',
-                  "Get replies, requests, and widget updates with the screen off or after closing this app from Recents. Check the connection in Android's notification shade.",
+            if (defaultTargetPlatform == TargetPlatform.android)
+              SwitchListTile(
+                title: Text(
+                  tr('백그라운드에서도 연결 유지', 'Stay connected in the background'),
                 ),
+                secondary: const Icon(Icons.sync_rounded),
+                subtitle: Text(
+                  tr(
+                    '최근 앱에서 이 앱을 닫거나 화면을 꺼도 답장과 요청을 받고 위젯을 갱신해요. 연결 상태는 Android 알림창에서 확인할 수 있어요.',
+                    "Get replies, requests, and widget updates with the screen off or after closing this app from Recents. Check the connection in Android's notification shade.",
+                  ),
+                ),
+                value: settings.keepConnected,
+                onChanged: store.current == null
+                    ? null
+                    : (value) async {
+                        if (value && !await _requestNotifications(context)) {
+                          return;
+                        }
+                        await settings.setKeepConnected(value);
+                      },
               ),
-              value: settings.keepConnected,
-              onChanged: store.current == null
-                  ? null
-                  : (value) async {
-                      if (value && !await _requestNotifications(context)) {
-                        return;
-                      }
-                      await settings.setKeepConnected(value);
-                    },
-            ),
             ListTile(
               leading: const Icon(Icons.notifications_outlined),
               title: Text(tr('휴대폰 알림 허용', 'Allow phone notifications')),
@@ -486,23 +487,24 @@ class _SettingsPageState extends State<SettingsPage> {
               title: Text(tr('루틴 결과', 'Routine results')),
               secondary: const Icon(Icons.event_repeat_outlined),
             ),
-            SwitchListTile(
-              value: settings.notifyProgress,
-              onChanged: (value) async {
-                if (value && !await _requestNotifications(context)) {
-                  return;
-                }
-                await settings.setNotifyProgress(value);
-              },
-              title: Text(tr('진행 중인 작업 표시', 'Show work in progress')),
-              secondary: const Icon(Icons.timelapse_rounded),
-              subtitle: Text(
-                tr(
-                  '알림창에서 대화별 작업 상태를 볼 수 있어요.',
-                  "See each chat's progress in the notification shade.",
+            if (defaultTargetPlatform == TargetPlatform.android)
+              SwitchListTile(
+                value: settings.notifyProgress,
+                onChanged: (value) async {
+                  if (value && !await _requestNotifications(context)) {
+                    return;
+                  }
+                  await settings.setNotifyProgress(value);
+                },
+                title: Text(tr('진행 중인 작업 표시', 'Show work in progress')),
+                secondary: const Icon(Icons.timelapse_rounded),
+                subtitle: Text(
+                  tr(
+                    '알림창에서 대화별 작업 상태를 볼 수 있어요.',
+                    "See each chat's progress in the notification shade.",
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       if (_section == _SettingsSection.connection)

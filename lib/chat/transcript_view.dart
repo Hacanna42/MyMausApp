@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollDirection;
 
 import '../app_language.dart';
 import '../home/roster.dart' show pendingRequest;
+import '../notifications.dart';
 import '../protocol.dart';
 import '../ui_common.dart';
 import '../workspace.dart';
@@ -122,7 +125,8 @@ class TranscriptView extends StatefulWidget {
   State<TranscriptView> createState() => _TranscriptViewState();
 }
 
-class _TranscriptViewState extends State<TranscriptView> {
+class _TranscriptViewState extends State<TranscriptView>
+    with WidgetsBindingObserver {
   static const _historyLookAhead = 480.0;
   static const _anchorKey = ValueKey('transcript-anchor');
   static const _tailKey = ValueKey('transcript-live-tail');
@@ -141,6 +145,133 @@ class _TranscriptViewState extends State<TranscriptView> {
   String? _liveTurn;
   bool _liveOpen = false;
 
+  final _questionRows = <String, GlobalKey>{};
+  final _readQuestions = <String>{};
+  (String, String)? _readScope;
+  _TranscriptLayout? _readLatest;
+  bool _readScheduled = false;
+  StreamSubscription<Json>? _noticeFrames;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.controller.addListener(_scheduleRead);
+    _listenForNotices();
+  }
+
+  @override
+  void didUpdateWidget(TranscriptView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_scheduleRead);
+      widget.controller.addListener(_scheduleRead);
+    }
+    if (oldWidget.store != widget.store) {
+      unawaited(_noticeFrames?.cancel());
+      _listenForNotices();
+    }
+  }
+
+  void _listenForNotices() {
+    _noticeFrames = widget.store.frames.listen((frame) {
+      final notice = object(frame['notification']);
+      if (frame['kind'] == 'notify' &&
+          notice?['threadId'] == widget.chat.thread) {
+        // A reply notification can arrive just after its message was drawn.
+        _readLatest = null;
+        _scheduleRead();
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _readLatest = null;
+      _scheduleRead();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controller.removeListener(_scheduleRead);
+    unawaited(_noticeFrames?.cancel());
+    super.dispose();
+  }
+
+  void _scheduleRead() {
+    if (_readScheduled || !mounted) return;
+    _readScheduled = true;
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      _readScheduled = false;
+      if (mounted) _dismissVisibleNotices();
+    });
+    binding.ensureVisualUpdate();
+  }
+
+  void _dismissVisibleNotices() {
+    final store = widget.store;
+    final origin = store.current?.origin.toString();
+    if (origin == null ||
+        widget.preview != null ||
+        store.showingSavedChat ||
+        store.viewingSearch ||
+        !identical(store.active, widget.chat) ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        !widget.controller.hasClients) {
+      return;
+    }
+    final scope = (origin, widget.chat.thread);
+    if (_readScope != scope) {
+      _readScope = scope;
+      _readLatest = null;
+      _readQuestions.clear();
+    }
+    final latest = _layout.rows.isNotEmpty && widget.controller.fromLatest <= 1;
+    final readChat = latest && _readLatest != _layout;
+    _readLatest = latest ? _layout : null;
+
+    final questions = <String>{};
+    for (final entry in _questionRows.entries) {
+      if (_readQuestions.contains(entry.key)) continue;
+      final row = entry.value.currentContext?.findRenderObject();
+      if (row is! RenderBox || !row.hasSize || !row.attached) continue;
+      final viewport = RenderAbstractViewport.maybeOf(row);
+      if (viewport == null) continue;
+      final area = viewport.paintBounds;
+      final readable = Rect.fromLTRB(
+        area.left,
+        area.top + widget.topInset,
+        area.right,
+        area.bottom - widget.bottomInset,
+      );
+      final bounds = MatrixUtils.transformRect(
+        row.getTransformTo(viewport),
+        row.paintBounds,
+      );
+      final shown = bounds.intersect(readable);
+      if (shown.width > 0 &&
+          shown.height >= min(24, bounds.height) &&
+          shown.height > 0) {
+        questions.add(entry.key);
+      }
+    }
+    if (!readChat && questions.isEmpty) return;
+    _readQuestions.addAll(questions);
+    unawaited(
+      LiveNotifications.dismissRead(
+        origin,
+        widget.chat.thread,
+        chat: readChat,
+        questions: questions,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -155,6 +286,8 @@ class _TranscriptViewState extends State<TranscriptView> {
     }
     final layout = _layout;
     final rows = layout.rows;
+    _questionRows.removeWhere((id, _) => !layout.positions.containsKey(id));
+    if (ModalRoute.isCurrentOf(context) != false) _scheduleRead();
     if (preview != null && rows.isEmpty) {
       return TranscriptSkeleton(
         topInset: widget.topInset,
@@ -212,9 +345,14 @@ class _TranscriptViewState extends State<TranscriptView> {
       return distance == null ? null : rows.length - 1 - distance;
     }
 
-    final list = NotificationListener<UserScrollNotification>(
+    final list = NotificationListener<Notification>(
       onNotification: (notification) {
-        if (notification.depth == 0 &&
+        if (notification is ScrollMetricsNotification &&
+            notification.depth == 0) {
+          _scheduleRead();
+        }
+        if (notification is UserScrollNotification &&
+            notification.depth == 0 &&
             widget.historyFailed &&
             notification.direction == ScrollDirection.reverse &&
             notification.metrics.extentAfter <= _historyLookAhead) {
@@ -358,6 +496,9 @@ class _TranscriptViewState extends State<TranscriptView> {
     final child = card == null && reply != null && message['id'] != null
         ? SwipeToReply(onReply: () => reply(message), child: row)
         : row;
+    final id = field(message, 'id');
+    final question =
+        id != null && object(message['card'])?['requestType'] == 'question';
     return Padding(
       key: focused
           ? widget.focusKey
@@ -367,7 +508,12 @@ class _TranscriptViewState extends State<TranscriptView> {
       padding: EdgeInsets.only(bottom: joinsNext ? 2 : gap),
       child: Spotlight(
         lit: focused && widget.highlighted != null,
-        child: child,
+        child: question
+            ? KeyedSubtree(
+                key: _questionRows.putIfAbsent(id, GlobalKey.new),
+                child: child,
+              )
+            : child,
       ),
     );
   }

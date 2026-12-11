@@ -1708,6 +1708,90 @@ https://example.org/article#heading
     expect(controller.position.maxScrollExtent, greaterThan(heldExtent));
   });
 
+  testWidgets(
+    'read notifications follow the active transcript and visible card',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('mymaus/notifications');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final reads = <Json>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'dismissRead');
+        reads.add(Map<String, dynamic>.from(call.arguments as Map));
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      const chat = Conversation('read-bot', 'read-thread', 'QA', room: false);
+      final store = _QuietWorkspace(
+        [
+          {
+            ...bot('older-question', null, 1),
+            'kind': 'options',
+            'card': {
+              'requestType': 'question',
+              'requestId': 'still-waiting',
+              'subtitle': 'Read the older card?',
+              'options': ['Yes', 'No'],
+            },
+          },
+          for (var i = 2; i < 40; i++) user('message $i', null, i),
+          bot('latest reply', null, 40),
+        ],
+      )..current = Connection(Uri.parse('https://read-qa.test'), 'QA', 'token');
+      addTearDown(store.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatPage(store: store, chat: chat),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(reads, isNotEmpty);
+      expect(reads.first, containsPair('origin', 'https://read-qa.test'));
+      expect(reads.first, containsPair('thread', 'read-thread'));
+      expect(reads.first['through'], greaterThan(0));
+      expect(reads.expand((read) => read['questions'] as List), isEmpty);
+      reads.clear();
+
+      final scroll = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final question = find.text('Read the older card?');
+      await tester.scrollUntilVisible(
+        question,
+        190,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await Scrollable.ensureVisible(tester.element(question), alignment: .45);
+      await tester.pumpAndSettle();
+      expect(reads, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(reads.single, containsPair('questions', ['older-question']));
+      expect(reads.single, containsPair('through', 0));
+      expect(find.text('Read the older card?'), findsOneWidget);
+      expect(find.text('Yes'), findsOneWidget);
+      expect(store.messages.first['card']['requestId'], 'still-waiting');
+
+      reads.clear();
+      store.messages = [...store.messages, bot('another reply', null, 41)];
+      store.changed();
+      await tester.pumpAndSettle();
+      expect(reads, isEmpty);
+
+      (scroll as TranscriptScroll).jumpToLatest();
+      await tester.pumpAndSettle();
+      expect(reads.single['through'], greaterThan(0));
+      expect(reads.single['questions'], isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('a chat scrolled back holds still while its bot works', (
     tester,
   ) async {

@@ -11,8 +11,45 @@ import 'protocol.dart';
 import 'settings/app_settings.dart';
 import 'workspace.dart';
 
+class _ReadNotices {
+  int chatThrough = 0;
+  final questions = <String>{};
+}
+
 class LiveNotifications {
   static const _channel = MethodChannel('mymaus/notifications');
+  // A notice may still be looking up a card or avatar when it is read.
+  static final _read = <(String, String), _ReadNotices>{};
+
+  static Future<void> dismissRead(
+    String origin,
+    String thread, {
+    required bool chat,
+    required Set<String> questions,
+  }) async {
+    final key = (origin, thread);
+    final read = _read.remove(key) ?? _ReadNotices();
+    _read[key] = read;
+    if (_read.length > 100) _read.remove(_read.keys.first);
+    final through = chat ? DateTime.now().millisecondsSinceEpoch : 0;
+    if (chat) read.chatThrough = through;
+    read.questions.addAll(questions);
+    while (read.questions.length > 100) {
+      read.questions.remove(read.questions.first);
+    }
+    try {
+      await _channel.invokeMethod<void>('dismissRead', {
+        'origin': origin,
+        'thread': thread,
+        'through': through,
+        'questions': questions.toList(),
+      });
+    } on MissingPluginException {
+      // This platform does not show phone notifications.
+    } on PlatformException {
+      // The transcript stays usable if the system rejects the call.
+    }
+  }
 
   static Future<bool> keepConnected(bool value) async {
     try {
@@ -115,6 +152,7 @@ class LiveNotifications {
     Future<Uint8List?> Function(String botId)? avatar,
     String? Function(String groupId)? roomName,
   }) async {
+    final receivedAt = DateTime.now().millisecondsSinceEpoch;
     final notification = object(event['notification']);
     if (notification == null) return;
     final id = field(notification, 'id');
@@ -181,6 +219,7 @@ class LiveNotifications {
             requestApi,
             notification,
             liveQuestions: liveQuestions,
+            forDisplay: question,
           )
         : null;
     // The bot's name leads, with its room when it speaks in one; a plain
@@ -215,6 +254,14 @@ class LiveNotifications {
             bot,
           ).timeout(const Duration(seconds: 3)).catchError((Object _) => null);
     final inlineRequest = await requestFuture;
+    final origin = connection.origin.toString();
+    final messageId = field(inlineRequest, 'messageId');
+    final hasActions = field(inlineRequest, 'request') != null;
+    final read = _read[(origin, thread)];
+    if (question && read?.questions.contains(messageId) == true ||
+        !request && !routine && (read?.chatThrough ?? 0) >= receivedAt) {
+      return;
+    }
     try {
       await _channel.invokeMethod<void>('show', {
         'id': id,
@@ -227,18 +274,21 @@ class LiveNotifications {
         'sender': ?subtitle,
         'body': ?body,
         'avatar': ?picture,
-        'origin': connection.origin.toString(),
+        'origin': origin,
         'thread': thread,
+        'receivedAt': receivedAt,
+        'question': question,
+        'messageId': ?messageId,
         'bot': ?bot,
         'group': ?group,
-        if (question && inlineRequest != null) 'reply': inlineRequest,
-        if (question && inlineRequest == null) 'questionReview': true,
+        if (question && hasActions) 'reply': inlineRequest,
+        if (question && !hasActions) 'questionReview': true,
         if (kind == 'approval' && inlineRequest != null)
           'approval': inlineRequest,
         if (kind == 'approval' && inlineRequest == null) 'review': true,
       });
     } on MissingPluginException {
-      // Only Android provides OS notifications.
+      // This platform does not show phone notifications.
     } on PlatformException {
       // The app can keep receiving messages with notifications disabled.
     }

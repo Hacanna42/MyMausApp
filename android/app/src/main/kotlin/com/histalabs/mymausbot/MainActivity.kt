@@ -22,6 +22,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -43,6 +44,7 @@ class MainActivity : FlutterActivity() {
         private const val WORK_CHANNEL = "mymaus.work"
         private const val WORK_TAG = "mymaus.work/"
         private const val SAMPLE_TAG = "mymaus.sample/"
+        private const val READ_TARGET = "mymaus.readTarget"
         const val OPEN_CHAT = "com.histalabs.mymausbot.OPEN_CHAT"
         /// The app icon's star yellow, for the notification icon's tint.
         val BRAND_COLOR = 0xFFF2B01E.toInt()
@@ -100,6 +102,27 @@ class MainActivity : FlutterActivity() {
                 data
             }
             showNotification(context, manager, notice, tag)
+        }
+
+        private fun dismissRead(context: Context, data: Map<*, *>) {
+            val origin = data["origin"] as? String ?: return
+            val thread = data["thread"] as? String ?: return
+            val through = (data["through"] as? Number)?.toLong() ?: 0L
+            val questions = (data["questions"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
+            val manager = context.getSystemService(NotificationManager::class.java)
+            for (active in manager.activeNotifications) {
+                val target = active.notification.extras.getBundle(READ_TARGET) ?: continue
+                if (target.getString("origin") != origin || target.getString("thread") != thread) continue
+                val read = if (target.getBoolean("question")) {
+                    target.getString("messageId") in questions
+                } else {
+                    through > 0 && target.getLong("receivedAt", Long.MAX_VALUE) <= through
+                }
+                if (read) {
+                    QuestionNoticeSequence.dismissStep(context, active.tag)
+                    manager.cancel(active.tag, active.id)
+                }
+            }
         }
 
         private fun publishWork(context: Context, notices: List<*>) {
@@ -183,6 +206,18 @@ class MainActivity : FlutterActivity() {
             (data["avatar"] as? ByteArray)?.let(::roundAvatar)?.let { builder.setLargeIcon(it) }
             if (body != null) builder.setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             if (status != null) builder.setContentText(status).setOngoing(true)
+            val question = data["question"] == true || reply != null || questionReview
+            if (question || kind == "chat" && data["receivedAt"] is Number) {
+                builder.addExtras(Bundle().apply {
+                    putBundle(READ_TARGET, Bundle().apply {
+                        putString("origin", data["origin"] as? String)
+                        putString("thread", data["thread"] as? String)
+                        putBoolean("question", question)
+                        putString("messageId", (reply?.get("messageId") ?: data["messageId"]) as? String)
+                        putLong("receivedAt", (data["receivedAt"] as? Number)?.toLong() ?: Long.MAX_VALUE)
+                    })
+                })
+            }
             if (opensChat) {
                 val launch = Intent(context, MainActivity::class.java).apply {
                     action = OPEN_CHAT
@@ -443,10 +478,11 @@ class MainActivity : FlutterActivity() {
             val payload = target + input + if (order == null) emptyMap() else mapOf("choiceOrder" to order)
             deliverNotificationAction("$origin/$thread/$request", "answer", payload, done) { result ->
                 val manager = context.getSystemService(NotificationManager::class.java)
-                val notice = target + ("channel" to "request")
+                val notice = target + mapOf("channel" to "request", "question" to true)
                 when (result) {
                     "closed", "sent" -> manager.cancel(tag, 0)
-                    else -> if (manager.areNotificationsEnabled()) showNotification(context, manager,
+                    else -> if (manager.areNotificationsEnabled() &&
+                        manager.activeNotifications.any { it.tag == tag }) showNotification(context, manager,
                         notice + ("title" to context.getString(R.string.notice_answer_failed)), tag)
                 }
             }
@@ -486,7 +522,7 @@ class MainActivity : FlutterActivity() {
                         sequence.clear()
                         manager.cancel(tag, 0)
                     }
-                    else -> if (manager.areNotificationsEnabled()) {
+                    else -> if (manager.areNotificationsEnabled() && sequence.current() != null) {
                         val error = context.getString(R.string.notice_question_retry)
                         showNotification(context, manager, sequence.notice(target, index, error), tag)
                     }
@@ -585,6 +621,10 @@ class MainActivity : FlutterActivity() {
                 "show" -> {
                     val arguments = call.arguments as? Map<*, *>
                     if (arguments != null) publish(applicationContext, arguments)
+                    result.success(null)
+                }
+                "dismissRead" -> {
+                    (call.arguments as? Map<*, *>)?.let { dismissRead(applicationContext, it) }
                     result.success(null)
                 }
                 "syncWork" -> {

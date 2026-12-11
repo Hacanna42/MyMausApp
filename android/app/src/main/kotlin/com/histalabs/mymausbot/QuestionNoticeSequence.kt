@@ -68,6 +68,14 @@ internal class QuestionNoticeSequence private constructor(
     }
 
     companion object {
+        private const val TAG_PREFIX = "mymaus.question/"
+
+        fun dismissStep(context: Context, stepTag: String?) {
+            if (stepTag?.startsWith(TAG_PREFIX) != true) return
+            context.getSharedPreferences("question_notice_drafts", Context.MODE_PRIVATE)
+                .edit().remove(stepTag.substringBeforeLast('/')).apply()
+        }
+
         fun from(context: Context, target: Map<*, *>): QuestionNoticeSequence? {
             val encoded = target["sequence"] as? String ?: return null
             val identity = listOf("origin", "thread", "request", "messageId")
@@ -76,7 +84,7 @@ internal class QuestionNoticeSequence private constructor(
                 val questions = JSONArray(encoded)
                 if (questions.length() < 2) return null
                 val key = UUID.nameUUIDFromBytes(JSONArray(identity + encoded).toString().toByteArray())
-                QuestionNoticeSequence(context, encoded, "mymaus.question/$key", questions)
+                QuestionNoticeSequence(context, encoded, "$TAG_PREFIX$key", questions)
             } catch (_: JSONException) {
                 null
             }
