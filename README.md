@@ -106,6 +106,8 @@ On a folded phone or the cover screen, you get one chat at a time. Unfold it and
 
 MyMausApp doesn't include the paid MausBot Cloud (My Cloud) integration. It connects to the OpenMausBot server you run yourself.
 
+On supported computers, open **Settings → Notifications → Notification history** to find a missed alert. **Settings → Connect & manage** shows AI usage and pause controls. Open **Routines → Webhooks** to connect an external service. Copy the address before closing the dialog. Treat it like a password.
+
 ## Getting started
 
 ### What you need

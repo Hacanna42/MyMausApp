@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymausbot/settings/app_settings.dart';
 import 'package:mymausbot/settings/app_updates.dart';
+import 'package:mymausbot/settings/settings_page.dart' show fallbackVersion;
 import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, Object?> _asset(String name, {String? digest, int size = 100}) => {
@@ -19,6 +22,13 @@ Map<String, Object?> _release(List<Map<String, Object?>> assets) => {
 };
 
 void main() {
+  test('the About fallback follows the packaged release version', () {
+    final version = File(
+      'pubspec.yaml',
+    ).readAsLinesSync().singleWhere((line) => line.startsWith('version: '));
+    expect(version.split('+').first, 'version: $fallbackVersion');
+  });
+
   group('compareVersions', () {
     test('orders dotted numbers, not strings', () {
       expect(compareVersions('1.10.0', '1.9.2'), 1);
