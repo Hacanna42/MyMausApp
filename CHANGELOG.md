@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1
 
 - Fix dictation and push-to-talk repeating earlier words when the recognizer revises the start of a sentence.
 

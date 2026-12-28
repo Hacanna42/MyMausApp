@@ -28,7 +28,7 @@ import 'link_diagnostics_page.dart';
 import 'pairing_diagnostics_page.dart';
 import 'skin_picker.dart';
 
-const fallbackVersion = '1.5.0';
+const fallbackVersion = '1.5.1';
 
 /// Who made MyMausApp; the About row opens it.
 const authorPage = 'https://github.com/hacanna42';
