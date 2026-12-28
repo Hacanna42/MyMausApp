@@ -45,6 +45,8 @@ Conversation? _widgetThread(Workspace store, Json? payload) {
     owner['tasks'],
   ).where((task) => task['threadId'] == thread).firstOrNull;
   if (task == null &&
+      // With these the list is not whole: finished routine runs are missing.
+      object(owner['threadCounts']) == null &&
       owner['threadId'] != thread &&
       owner['mainThreadId'] != thread) {
     return null;

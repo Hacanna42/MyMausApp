@@ -118,7 +118,12 @@ class _ReplayServer {
     expect(request.headers.value('last-event-id'), cursor);
     expect(request.headers.value('authorization'), 'Bearer fixture-session');
     expect(request.headers.value('accept'), 'text/event-stream');
-    expect(request.uri.queryParameters, {'screens': 'off'});
+    expect(request.uri.queryParameters, {
+      'screens': 'off',
+      'frames': 'thread',
+      'runs': 'active',
+      'replay': 'merged',
+    });
     return request.response
       ..bufferOutput = false
       ..headers.contentType = ContentType(
@@ -417,6 +422,56 @@ void main() {
     fixture.sendFailures = 1;
     await store.send(_chat, 'hi', 'send-0000000000000002').timeout(_timeout);
     expect(fixture.sent, ['send-0000000000000002', 'send-0000000000000002']);
+    await initial.close();
+  });
+
+  test('a frame of changed threads keeps the bot\'s other ones', () async {
+    final initial = await fixture.open(null);
+    _hello(initial, 'server:1', resumed: false);
+    await initial.flush();
+    await _until(store, () => store.connected);
+    store.bots = {
+      'bot': {
+        'id': 'bot',
+        'tasks': [
+          {'threadId': 'a', 'busy': false},
+          {'threadId': 'b', 'title': 'B'},
+        ],
+      },
+    };
+    List<Object?> threads() => [
+      for (final task in objects(store.bots['bot']!['tasks'])) task['threadId'],
+    ];
+    store.applyFrame({
+      'kind': 'bot',
+      'tasksPartial': true,
+      'bot': {
+        'id': 'bot',
+        'tasks': [
+          {'threadId': 'new'},
+          {'threadId': 'a', 'busy': true},
+        ],
+      },
+    });
+    expect(threads(), ['new', 'a', 'b']);
+    expect(objects(store.bots['bot']!['tasks'])[1]['busy'], isTrue);
+    store.applyFrame({
+      'kind': 'thread.deleted',
+      'botId': 'bot',
+      'threadIds': ['a'],
+    });
+    expect(threads(), ['new', 'b']);
+    // A whole frame says which threads there are.
+    store.applyFrame({
+      'kind': 'bot',
+      'bot': {
+        'id': 'bot',
+        'tasks': [
+          {'threadId': 'b'},
+        ],
+      },
+    });
+    expect(threads(), ['b']);
     await initial.close();
   });
 

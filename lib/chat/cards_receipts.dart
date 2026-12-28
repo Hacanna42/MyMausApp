@@ -193,7 +193,11 @@ class _RoutineRunCardState extends State<RoutineRunCard> {
     final threadId = words(run, 'executionThreadId');
     final target = threadId == null
         ? null
-        : threadConversation(widget.store, threadId, title);
+        : threadConversation(widget.store, threadId, title) ??
+              // Finished runs are left out of the bot's thread list.
+              (widget.chat.room
+                  ? null
+                  : Conversation(widget.chat.id, threadId, title, room: false));
     final scheduled = count(run, 'scheduledFor');
     return CardFrame(
       icon: Icons.event_repeat,

@@ -56,7 +56,7 @@ class HomeFeed extends ChangeNotifier {
     if (api == null) return;
     final before = last;
     final beforeOpen = openRequests;
-    final result = await api.call('GET', '/api/bots', query: {'messages': '3'});
+    final result = await api.call('GET', '/api/bots', query: rosterQuery(3));
     if (!identical(api, store.api) || _disposed) return;
     final next = <String, Json>{};
     final open = {...openRequests};

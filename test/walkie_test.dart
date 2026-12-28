@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymausbot/home/home_page.dart';
+import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/voice/walkie.dart';
 import 'package:mymausbot/voice/walkie_turns.dart';
 import 'package:mymausbot/voice/walkie_voice.dart';
@@ -26,6 +27,7 @@ class _VoiceWorkspace extends Workspace {
     String id,
     String behavior, {
     String? answer,
+    Json? more,
   }) async {
     responded.add((id: id, behavior: behavior, answer: answer));
   }

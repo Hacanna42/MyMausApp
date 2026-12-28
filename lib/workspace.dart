@@ -714,7 +714,7 @@ class Workspace extends ChangeNotifier {
   }
 
   Future<void> _refresh(MausApi api) async {
-    final result = await api.call('GET', '/api/bots', query: {'messages': '0'});
+    final result = await api.call('GET', '/api/bots', query: rosterQuery(0));
     if (!_isCurrent(api)) return;
     _chatPreloads.clear();
     bots = _byId(result['bots']);
@@ -743,7 +743,7 @@ class Workspace extends ChangeNotifier {
         }
       case 'bot':
         final bot = object(frame['bot']);
-        _replace(bots, bot);
+        _replace(bots, frame['tasksPartial'] == true ? _wholeBot(bot) : bot);
         // Live bot frames leave the leaf out; the one kept from the bot list
         // is older than the messages since, so only a frame that names its
         // leaf may move it.
@@ -753,6 +753,17 @@ class Workspace extends ChangeNotifier {
         }
         if (active case final chat? when !chat.room && !busy(chat)) {
           _clearStream(chat.thread);
+        }
+      case 'thread.deleted':
+        final gone = frame['threadIds'];
+        if (bots[frame['botId']] case final bot? when gone is List) {
+          bots[bot['id']] = {
+            ...bot,
+            'tasks': [
+              for (final task in objects(bot['tasks']))
+                if (!gone.contains(task['threadId'])) task,
+            ],
+          };
         }
       case 'group':
         _replace(rooms, object(frame['group']));
@@ -820,11 +831,30 @@ class Workspace extends ChangeNotifier {
         }
     }
     if (kind == 'bot' ||
+        kind == 'thread.deleted' ||
         kind == 'group' ||
         kind == 'group.deleted' ||
         kind == 'bots.order') {
       _scheduleSnapshot();
     }
+  }
+
+  /// A frame that carries only a bot's changed threads, made whole: each one
+  /// replaces its known copy, the others stay, and new ones come first.
+  Json? _wholeBot(Json? bot) {
+    final known = bots[field(bot, 'id')];
+    if (bot == null || known?['tasks'] is! List) return bot;
+    final changed = {
+      for (final task in objects(bot['tasks'])) task['threadId']: task,
+    };
+    final kept = [
+      for (final task in objects(known!['tasks']))
+        changed.remove(task['threadId']) ?? task,
+    ];
+    return {
+      ...bot,
+      'tasks': [...changed.values, ...kept],
+    };
   }
 
   void _replace(Map<String, Json> rows, Json? value) {

@@ -699,7 +699,12 @@ class _ChatPageState extends State<ChatPage> with RouteAware {
       final main = field(entry, 'mainThreadId');
       final threadName =
           !chat.room && main?.isNotEmpty == true && main != chat.thread
-          ? namedTaskTitle(task) ?? untitledThread
+          ? namedTaskTitle(task) ??
+                // A finished routine run is not in the list; it opens with
+                // the routine's name.
+                (task == null && chat.title != name
+                    ? chat.title
+                    : untitledThread)
           : null;
       final input = store.draftFor(chat);
       final busy = store.busy(chat);

@@ -178,7 +178,7 @@ class _SharePageState extends State<SharePage> {
       } else {
         final result = await _apiFor(
           connection,
-        ).call('GET', '/api/bots', query: {'messages': '0'});
+        ).call('GET', '/api/bots', query: rosterQuery(0));
         bots = objects(result['bots']).toList();
         rooms = objects(result['groups']).toList();
       }

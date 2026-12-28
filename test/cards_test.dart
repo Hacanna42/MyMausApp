@@ -1356,9 +1356,8 @@ void main() {
         'b1': {
           'id': 'b1',
           'threadId': 't1',
-          'tasks': [
-            {'threadId': 'run-thread'},
-          ],
+          // The list leaves finished runs out.
+          'tasks': const [],
         },
       };
       Conversation? opened;

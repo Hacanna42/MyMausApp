@@ -396,6 +396,13 @@ Stream<EventFrame> decodeEvents(Stream<List<int>> source) async* {
   }
 }
 
+/// The bot and room list, without every finished routine run's thread: those
+/// open from the routine's own history.
+Map<String, String> rosterQuery(int messages) => {
+  'messages': '$messages',
+  'runs': 'active',
+};
+
 class MausApi {
   MausApi(
     this.origin, {
@@ -602,7 +609,15 @@ class MausApi {
   }
 
   Stream<EventFrame> events(String? cursor) async* {
-    final request = await _open('GET', '/api/events', {'screens': 'off'});
+    // Older computers ignore what they don't know: `frames` sends only a bot's
+    // changed threads, `runs` leaves finished routine runs out, `replay` lets
+    // missed words of one reply arrive together.
+    final request = await _open('GET', '/api/events', {
+      'screens': 'off',
+      'frames': 'thread',
+      'runs': 'active',
+      'replay': 'merged',
+    });
     request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
     if (cursor != null) request.headers.set('Last-Event-ID', cursor);
     final response = await request.close().timeout(const Duration(seconds: 18));
