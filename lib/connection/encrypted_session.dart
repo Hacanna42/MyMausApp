@@ -17,6 +17,10 @@ const _data = 0, _update = 1, _ping = 2, _goAway = 3;
 const _syn = 1, _ack = 2, _fin = 4, _rst = 8;
 const _loopback = Duration(seconds: 2);
 
+/// When more than this has moved either way since the last answered ping, a
+/// ping or its answer may be waiting behind a file.
+const _busyBytes = 64 * 1024;
+
 class EncryptedSession {
   EncryptedSession._(
     this._socket,
@@ -24,8 +28,11 @@ class EncryptedSession {
     this._send,
     this._receive,
     this.path,
+    this._pingEvery,
+    this._pongWithin,
   ) {
-    _heartbeat = Timer.periodic(const Duration(seconds: 20), (_) => _beat());
+    _heard.start();
+    _heartbeat = Timer.periodic(_pingEvery, (_) => _beat());
     unawaited(_read());
   }
 
@@ -35,10 +42,19 @@ class EncryptedSession {
   final RecordCipher _receive;
   final LinkPath path;
   final _streams = <int, _Pipe>{};
+  final Duration _pingEvery;
+  final Duration _pongWithin;
   var _nextId = 1;
   var _pingId = 0;
   Timer? _heartbeat;
   Timer? _pongDeadline;
+
+  /// The ping waiting for its answer, with [_moved] as it was before it.
+  ({int id, int moved})? _awaited;
+  int _moved = 0, _movedAnswered = 0;
+
+  /// Time since anything last arrived.
+  final _heard = Stopwatch();
   Future<void> _outbound = Future.value();
   bool closed = false;
   bool removed = false;
@@ -48,6 +64,8 @@ class EncryptedSession {
     required Uint8List key,
     required String credential,
     Uint8List? hostId,
+    Duration pingEvery = const Duration(seconds: 20),
+    Duration pongWithin = const Duration(seconds: 10),
   }) async {
     final relayed = hostId != null;
     final subprotocol = relayed ? 'omb-relay.v1' : 'omb-e2e.v1';
@@ -158,6 +176,8 @@ class EncryptedSession {
         ciphers.send,
         ciphers.receive,
         relayed ? LinkPath.relay : LinkPath.forDirectAddress(uri),
+        pingEvery,
+        pongWithin,
       );
     } catch (_) {
       unawaited(messages?.cancel());
@@ -275,6 +295,7 @@ class EncryptedSession {
               tr('암호화 연결이 끊겼어요.', 'The encrypted connection dropped.'),
             );
           }
+          _moved += record.length;
           await _socket.addStream(Stream.value(record));
         })
         .onError((Object error, StackTrace stack) {
@@ -296,6 +317,8 @@ class EncryptedSession {
         }
         final clear = await _receive.open(message);
         if (closed) return;
+        _moved += message.length;
+        _heard.reset();
         final header = ByteData.sublistView(clear, 0, _headerBytes);
         final type = header.getUint8(1);
         final flags = header.getUint16(2);
@@ -311,8 +334,13 @@ class EncryptedSession {
         if (type == _ping && id == 0) {
           if (flags == _syn) {
             await _write(_ping, _ack, 0, size);
-          } else if (flags == _ack && size == _pingId) {
-            _pongDeadline?.cancel();
+          } else if (flags == _ack) {
+            // An answer to a ping sent while an earlier one waited is fine.
+            if (_awaited case final ping? when ping.id == size) {
+              _movedAnswered = ping.moved;
+              _awaited = null;
+              _pongDeadline?.cancel();
+            }
           } else {
             throw FormatException(
               tr('잘못된 연결 확인 응답이에요.', 'The connection check reply is invalid.'),
@@ -347,9 +375,38 @@ class EncryptedSession {
 
   void _beat() {
     if (closed) return;
+    final moved = _moved;
     _pingId = (_pingId + 1) & 0xffffffff;
-    _pongDeadline = Timer(const Duration(seconds: 10), () => close(1001));
     unawaited(_write(_ping, _syn, 0, _pingId).catchError((Object _) {}));
+    // While an earlier ping waits, this one only shows that the phone is here.
+    if (_awaited != null) return;
+    _awaited = (id: _pingId, moved: moved);
+    _awaitPong(
+      moved - _movedAnswered > _busyBytes
+          ? _pingEvery + _pongWithin * 2
+          : _pongWithin,
+    );
+  }
+
+  /// Closes the session once a ping has gone unanswered and nothing at all has
+  /// arrived for [silent]. A file on a slow line holds the answer back without
+  /// the link being down. It looks twice, so an app that was asleep first
+  /// reads what came in meanwhile.
+  void _awaitPong(Duration silent) {
+    final asked = Stopwatch()..start();
+    final lastLook = _pongWithin ~/ 10;
+    var looked = false;
+    void look() {
+      if (closed) return;
+      final answer = _pongWithin - asked.elapsed;
+      final quiet = silent - _heard.elapsed;
+      final left = answer > quiet ? answer : quiet;
+      if (left <= Duration.zero && looked) return close(1001);
+      looked = left <= lastLook;
+      _pongDeadline = Timer(looked ? lastLook : left - lastLook, look);
+    }
+
+    look();
   }
 
   void forget(int id) => _streams.remove(id)?.dispose();

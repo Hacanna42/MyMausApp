@@ -316,6 +316,80 @@ void main() {
       },
     );
 
+    group('keepalive', () {
+      // The computer's records reach the phone at [rate] bytes a second, or
+      // not at all once [mute] completes.
+      Future<ServerSocket> link({required int rate, Future<void>? mute}) async {
+        final front = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        var muted = false;
+        unawaited(mute?.then((_) => muted = true));
+        front.listen((phone) async {
+          final computer = await Socket.connect(
+            InternetAddress.loopbackIPv4,
+            info['port'],
+          );
+          addTearDown(phone.destroy);
+          addTearDown(computer.destroy);
+          phone.listen(computer.add, onError: (Object _) {});
+          late final StreamSubscription<List<int>> records;
+          records = computer.listen((data) async {
+            records.pause();
+            for (var at = 0; at < data.length; at += 4096) {
+              final end = (at + 4096).clamp(0, data.length);
+              if (!muted) phone.add(data.sublist(at, end));
+              await Future<void>.delayed(
+                Duration(microseconds: (end - at) * 1000000 ~/ rate),
+              );
+            }
+            records.resume();
+          }, onError: (Object _) {});
+        });
+        return front;
+      }
+
+      Future<EncryptedSession> dial(ServerSocket front) =>
+          EncryptedSession.dial(
+            Uri.parse('ws://127.0.0.1:${front.port}/v1/e2e'),
+            key: wireBytes(info['k']),
+            credential: info['deviceToken'],
+            pingEvery: const Duration(milliseconds: 400),
+            pongWithin: const Duration(milliseconds: 200),
+          );
+
+      test('a file on a slow line outlasts the answer to a ping', () async {
+        final front = await link(rate: 512 * 1024);
+        addTearDown(front.close);
+        final session = await dial(front);
+        addTearDown(session.close);
+        final socket = await session.connect();
+        addTearDown(socket.destroy);
+        const count = 1536 * 1024;
+        socket.write(
+          'GET /bytes?n=$count HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n',
+        );
+        var received = 0;
+        await for (final chunk in socket) {
+          received += chunk.length;
+        }
+        expect(received, greaterThan(count));
+        expect(session.closed, isFalse);
+      });
+
+      test('a link gone quiet still closes', () async {
+        final mute = Completer<void>();
+        final front = await link(rate: 1 << 30, mute: mute.future);
+        addTearDown(front.close);
+        final session = await dial(front);
+        addTearDown(session.close);
+        // Answered pings keep an idle link open.
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(session.closed, isFalse);
+        mute.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(session.closed, isTrue);
+      });
+    });
+
     test(
       'a structurally valid response from the wrong key fails closed',
       () async {
