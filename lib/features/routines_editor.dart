@@ -16,20 +16,55 @@ Future<void> showRoutineEditor(
   RoutineBook book, {
   Json? routine,
   String? botId,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: false,
-  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+}) => showRoutineSheet<void>(
+  context,
+  RoutineEditor(book: book, routine: routine, botId: botId),
+);
+
+Future<T?> showRoutineSheet<T>(BuildContext context, Widget editor) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => FractionallySizedBox(heightFactor: 0.96, child: editor),
+    );
+
+AppBar routineEditorBar(
+  BuildContext context,
+  String title, {
+  required bool saving,
+  required VoidCallback? save,
+}) => AppBar(
+  leading: IconButton(
+    tooltip: tr('취소', 'Cancel'),
+    onPressed: saving ? null : () => Navigator.pop(context),
+    icon: const Icon(Icons.close),
   ),
-  clipBehavior: Clip.antiAlias,
-  builder: (_) => FractionallySizedBox(
-    heightFactor: 0.96,
-    child: RoutineEditor(book: book, routine: routine, botId: botId),
-  ),
+  titleSpacing: 8,
+  title: Text(title, maxLines: 2),
+  toolbarHeight: MediaQuery.textScalerOf(context).scale(20) > 21
+      ? 80
+      : kToolbarHeight,
+  actions: [
+    Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: FilledButton(
+        onPressed: saving ? null : save,
+        child: saving
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Text(tr('저장', 'Save')),
+      ),
+    ),
+  ],
 );
 
 class RoutineEditor extends StatefulWidget {
@@ -243,32 +278,11 @@ class _RoutineEditorState extends State<RoutineEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      automaticallyImplyLeading: false,
-      leading: IconButton(
-        tooltip: tr('취소', 'Cancel'),
-        onPressed: () => Navigator.of(context).pop(),
-        icon: const Icon(Icons.close),
-      ),
-      title: Text(
-        creating ? tr('새 루틴', 'New routine') : tr('루틴 편집', 'Edit routine'),
-      ),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: FilledButton(
-            onPressed: saving || draft.kind == ScheduleKind.unknown
-                ? null
-                : _save,
-            child: saving
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(tr('저장', 'Save')),
-          ),
-        ),
-      ],
+    appBar: routineEditorBar(
+      context,
+      creating ? tr('새 루틴', 'New routine') : tr('루틴 편집', 'Edit routine'),
+      saving: saving,
+      save: draft.kind == ScheduleKind.unknown ? null : _save,
     ),
     body: ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
@@ -282,7 +296,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
               child: Text(text),
             ),
           ),
-        _Heading(tr('할 일', 'What to do')),
+        RoutineHeading(tr('할 일', 'What to do')),
         TextField(
           controller: name,
           maxLength: nameLimit,
@@ -324,7 +338,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
             alignLabelWithHint: true,
           ),
         ),
-        _Heading(tr('실행 위치', 'Where it runs')),
+        RoutineHeading(tr('실행 위치', 'Where it runs')),
         SegmentedButton<String>(
           showSelectedIcon: false,
           segments: [
@@ -373,7 +387,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
                   "The routine keeps its cloud setting. To run it, set up a cloud computer and choose a model that can use it.",
                 ),
         ),
-        _Heading(tr('일정', 'Schedule')),
+        RoutineHeading(tr('일정', 'Schedule')),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -430,7 +444,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
           ].join(' '),
         ),
         if (newer) ...[
-          _Heading(tr('모델과 알림', 'Model and alert')),
+          RoutineHeading(tr('모델과 알림', 'Model and alert')),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(tr('이 루틴의 모델', "This routine's model")),
@@ -450,7 +464,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
             ),
           ),
         ],
-        _Heading(tr('고급', 'Advanced')),
+        RoutineHeading(tr('고급', 'Advanced')),
         DropdownButtonFormField<int?>(
           initialValue: timeout,
           isExpanded: true,
@@ -689,8 +703,8 @@ class _RoutineEditorState extends State<RoutineEditor> {
   );
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
+class RoutineHeading extends StatelessWidget {
+  const RoutineHeading(this.text, {super.key});
   final String text;
 
   @override

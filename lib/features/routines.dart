@@ -446,44 +446,54 @@ class _WebhookTile extends StatelessWidget {
     final count = millis(hook['deliveryCount']) ?? 0;
     final bot = field(hook, 'botId');
     final thread = field(hook, 'resultsThreadId');
-    return ListTile(
-      leading: Icon(
-        Icons.webhook,
-        color: hook['enabled'] == true
-            ? scheme.primary
-            : scheme.onSurfaceVariant,
+    final enabled = hook['enabled'] == true;
+    return Card(
+      elevation: 0,
+      color: raised(context),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+        title: Text(
+          field(hook, 'name') ?? tr('외부 연결', 'Webhook'),
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: enabled ? scheme.onSurface : scheme.onSurfaceVariant,
+          ),
+        ),
+        subtitle: Text(
+          [
+            botName(store, bot),
+            if (!enabled) tr('꺼짐', 'Off'),
+            if (hook['verificationPending'] == true)
+              tr('확인 대기 중', 'Waiting for verification'),
+            last == null
+                ? tr('받은 요청 없음', 'No requests yet')
+                : tr(
+                    '마지막 요청 ${stampText(last)}',
+                    'Last request ${stampText(last)}',
+                  ),
+            if (count > 0)
+              tr('$count회', count == 1 ? '1 request' : '$count requests'),
+          ].join(' · '),
+        ),
+        trailing: canManageWebhooks(book)
+            ? WebhookMenu(book: book, hook: hook)
+            : bot != null && thread != null
+            ? const Icon(Icons.chevron_right)
+            : null,
+        onTap: bot != null && thread != null
+            ? () => unawaited(
+                openRun(context, store, {
+                  'botId': bot,
+                  'threadId': thread,
+                  'routineName': field(hook, 'name') ?? tr('외부 연결', 'Webhook'),
+                }),
+              )
+            : null,
       ),
-      title: Text(field(hook, 'name') ?? tr('외부 연결', 'Webhook')),
-      subtitle: Text(
-        [
-          botName(store, bot),
-          if (hook['enabled'] != true) tr('꺼짐', 'Off'),
-          if (hook['verificationPending'] == true)
-            tr('확인 대기 중', 'Waiting for verification'),
-          last == null
-              ? tr('받은 요청 없음', 'No requests yet')
-              : tr(
-                  '마지막 요청 ${stampText(last)}',
-                  'Last request ${stampText(last)}',
-                ),
-          if (count > 0)
-            tr('$count회', count == 1 ? '1 request' : '$count requests'),
-        ].join(' · '),
-      ),
-      trailing: canManageWebhooks(book)
-          ? WebhookMenu(book: book, hook: hook)
-          : bot != null && thread != null
-          ? const Icon(Icons.chevron_right)
-          : null,
-      onTap: bot != null && thread != null
-          ? () => unawaited(
-              openRun(context, store, {
-                'botId': bot,
-                'threadId': thread,
-                'routineName': field(hook, 'name') ?? tr('외부 연결', 'Webhook'),
-              }),
-            )
-          : null,
     );
   }
 }

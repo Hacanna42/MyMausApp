@@ -1118,6 +1118,28 @@ void main() {
       );
     });
 
+    testWidgets('webhook editor handles an empty roster without sending', (
+      tester,
+    ) async {
+      await open(tester);
+      store.bots = {};
+      await tester.tap(find.text('외부 연결'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('새 외부 연결'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('봇을 골라 주세요'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '주문');
+      await tester.enterText(find.byType(TextField).last, '확인해 줘');
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(find.text('외부 연결을 맡을 봇을 골라 주세요.'), findsOneWidget);
+      expect(sent.where((call) => call.$1 == 'POST'), isEmpty);
+      await tester.tap(find.byTooltip('취소'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
     testWidgets('a webhook is made here and shows its address once', (
       tester,
     ) async {
@@ -1126,12 +1148,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('새 외부 연결'));
       await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, '주문');
       await tester.enterText(find.byType(TextField).last, '정리해 줘');
       await tester.tap(find.text('저장'));
       await tester.pumpAndSettle();
       expect(sent.last.$2, '/api/webhooks');
       expect(sent.last.$3, {'name': '주문', 'prompt': '정리해 줘', 'botId': 'a'});
+      expect(find.text('https://hooks.example/hooks/e/pw'), findsOneWidget);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
       expect(find.text('https://hooks.example/hooks/e/pw'), findsOneWidget);
       await tester.tap(find.text('닫기'));
       await tester.pumpAndSettle();

@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app_language.dart';
 import '../protocol.dart';
 import '../ui_common.dart';
 import 'routines_book.dart';
+import 'routines_editor.dart'
+    show RoutineHeading, routineEditorBar, showRoutineSheet;
 import 'routines_rules.dart';
 import 'routines_widgets.dart' show openRun;
 
@@ -19,12 +20,16 @@ Future<void> showWebhookEditor(
   BuildContext context,
   RoutineBook book, {
   Json? hook,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    fullscreenDialog: true,
-    builder: (_) => WebhookEditor(book: book, hook: hook),
-  ),
-);
+}) async {
+  final navigator = Navigator.of(context);
+  final result = await showRoutineSheet<Json>(
+    context,
+    WebhookEditor(book: book, hook: hook),
+  );
+  if (hook == null && result != null && navigator.mounted) {
+    await showWebhookAddress(navigator.context, result);
+  }
+}
 
 /// Shows the address a webhook answers on. It holds the webhook's password,
 /// and the computer sends it only when it makes or replaces one.
@@ -35,6 +40,7 @@ Future<void> showWebhookAddress(BuildContext context, Json result) async {
   final local = const {'127.0.0.1', 'localhost', '::1'}.contains(host);
   await showDialog<void>(
     context: context,
+    barrierDismissible: false,
     builder: (dialog) => AlertDialog(
       title: Text(tr('연결 주소', 'Webhook address')),
       content: SingleChildScrollView(
@@ -66,19 +72,10 @@ Future<void> showWebhookAddress(BuildContext context, Json result) async {
         ),
       ),
       actions: [
+        CopyButton(text: url, tooltip: tr('주소 복사', 'Copy address')),
         TextButton(
           onPressed: () => Navigator.pop(dialog),
           child: Text(tr('닫기', 'Close')),
-        ),
-        FilledButton(
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: url));
-            if (dialog.mounted) Navigator.pop(dialog);
-            if (context.mounted) {
-              notice(context, tr('주소를 복사했어요.', 'Address copied.'));
-            }
-          },
-          child: Text(tr('복사', 'Copy')),
         ),
       ],
     ),
@@ -97,7 +94,8 @@ class WebhookEditor extends StatefulWidget {
 class _WebhookEditorState extends State<WebhookEditor> {
   late final name = TextEditingController(text: field(widget.hook, 'name'));
   late final prompt = TextEditingController(text: field(widget.hook, 'prompt'));
-  late String? botId = field(widget.hook, 'botId') ?? field(_bots.first, 'id');
+  late String? botId =
+      field(widget.hook, 'botId') ?? field(_bots.firstOrNull, 'id');
   bool saving = false;
   String? error;
 
@@ -117,6 +115,8 @@ class _WebhookEditorState extends State<WebhookEditor> {
   Future<void> _save() async {
     final issue = name.text.trim().isEmpty
         ? tr('이름을 입력해 주세요.', 'Enter a name.')
+        : botId == null || !_bots.any((bot) => bot['id'] == botId)
+        ? tr('외부 연결을 맡을 봇을 골라 주세요.', 'Pick a bot for this webhook.')
         : prompt.text.trim().isEmpty
         ? tr('봇이 할 일을 입력해 주세요.', 'Enter what the bot should do.')
         : null;
@@ -131,10 +131,9 @@ class _WebhookEditorState extends State<WebhookEditor> {
         'prompt': prompt.text.trim(),
         'botId': botId,
       }, id: field(widget.hook, 'id'));
-      if (!mounted) return;
-      final navigator = Navigator.of(context);
-      if (widget.hook == null) await showWebhookAddress(context, result);
-      navigator.pop();
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, result);
+      }
     } catch (failure) {
       if (mounted) setState(() => error = routineError(failure));
     } finally {
@@ -144,21 +143,13 @@ class _WebhookEditorState extends State<WebhookEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.hook == null
-            ? tr('새 외부 연결', 'New webhook')
-            : tr('외부 연결 편집', 'Edit webhook'),
-      ),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: FilledButton(
-            onPressed: saving ? null : _save,
-            child: Text(saving ? tr('저장 중…', 'Saving…') : tr('저장', 'Save')),
-          ),
-        ),
-      ],
+    appBar: routineEditorBar(
+      context,
+      widget.hook == null
+          ? tr('새 외부 연결', 'New webhook')
+          : tr('외부 연결 편집', 'Edit webhook'),
+      saving: saving,
+      save: _save,
     ),
     body: SafeArea(
       top: false,
@@ -166,7 +157,7 @@ class _WebhookEditorState extends State<WebhookEditor> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             children: [
               if (error case final text?)
                 Card(
@@ -177,6 +168,7 @@ class _WebhookEditorState extends State<WebhookEditor> {
                     child: Text(text),
                   ),
                 ),
+              RoutineHeading(tr('할 일', 'What to do')),
               TextField(
                 controller: name,
                 maxLength: nameLimit,
@@ -185,14 +177,21 @@ class _WebhookEditorState extends State<WebhookEditor> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue: botId,
+                initialValue: _bots.any((bot) => bot['id'] == botId)
+                    ? botId
+                    : null,
+                hint: Text(tr('봇을 골라 주세요', 'Pick a bot')),
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('맡을 봇', 'Bot')),
                 items: [
                   for (final bot in _bots)
                     DropdownMenuItem(
                       value: field(bot, 'id'),
-                      child: Text(field(bot, 'name') ?? tr('봇', 'Bot')),
+                      child: Text(
+                        field(bot, 'name') ?? tr('봇', 'Bot'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: (value) => setState(() => botId = value),
