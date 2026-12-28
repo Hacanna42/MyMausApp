@@ -202,8 +202,9 @@ class _PhotoWorkspace extends _QuietWorkspace {
   Future<Download> download(
     Conversation chat,
     String messageId,
-    String path,
-  ) async {
+    String path, {
+    bool small = false,
+  }) async {
     await ready.future;
     return Download(_photo, path, 'image/png');
   }

@@ -13,9 +13,12 @@ import 'transfer.dart';
 
 /// One picture the full-screen gallery can show.
 class GalleryImage {
-  const GalleryImage(this.name, this.load);
+  const GalleryImage(this.name, this.load, {this.preview});
   final String name;
   final Future<Download> Function() load;
+
+  /// A smaller copy to show until [load] has the original.
+  final Future<Download> Function()? preview;
 }
 
 /// Several pictures in one message, side by side. The next one peeks in at
@@ -53,8 +56,13 @@ class _ImageStripState extends State<ImageStrip> {
   String _name(Json item) =>
       field(item, 'name') ?? displayName(null, _path(item), 'image');
 
-  Future<Download> _load(Json item) =>
-      fetchAttachment(widget.store, widget.chat, widget.messageId, _path(item));
+  Future<Download> _load(Json item, {required bool small}) => fetchAttachment(
+    widget.store,
+    widget.chat,
+    widget.messageId,
+    _path(item),
+    small: small,
+  );
 
   @override
   void initState() {
@@ -81,7 +89,11 @@ class _ImageStripState extends State<ImageStrip> {
       builder: (_) => ImageGalleryPage(
         images: [
           for (final item in widget.items)
-            GalleryImage(_name(item), () => _load(item)),
+            GalleryImage(
+              _name(item),
+              () => _load(item, small: false),
+              preview: () => _load(item, small: true),
+            ),
         ],
         initial: index,
       ),
@@ -123,7 +135,7 @@ class _ImageStripState extends State<ImageStrip> {
                           width: tile,
                           child: _StripTile(
                             key: ValueKey(_path(widget.items[index])),
-                            load: () => _load(widget.items[index]),
+                            load: () => _load(widget.items[index], small: true),
                             onShape: index == 0
                                 ? (shape) => setState(() => _shape = shape)
                                 : null,
@@ -477,6 +489,7 @@ class _ImageGalleryPageState extends State<ImageGalleryPage> {
             itemBuilder: (context, index) => _ZoomableImage(
               key: ValueKey(index),
               image: _image(index),
+              preview: widget.images[index].preview,
               label: widget.images[index].name,
               onZoom: (zoomed) {
                 if (index == _index && zoomed != _zoomed) {
@@ -512,8 +525,10 @@ class _ZoomableImage extends StatefulWidget {
     required this.image,
     required this.label,
     required this.onZoom,
+    this.preview,
   });
   final Future<Download> image;
+  final Future<Download> Function()? preview;
   final String label;
   final ValueChanged<bool> onZoom;
 
@@ -525,10 +540,12 @@ class _ZoomableImageState extends State<_ZoomableImage> {
   final _transform = TransformationController();
   Offset _tap = Offset.zero;
   bool _zoomed = false;
+  Download? _small;
 
   @override
   void initState() {
     super.initState();
+    unawaited(_showSmall());
     _transform.addListener(() {
       final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
       if (zoomed != _zoomed) {
@@ -542,6 +559,15 @@ class _ZoomableImageState extends State<_ZoomableImage> {
   void dispose() {
     _transform.dispose();
     super.dispose();
+  }
+
+  Future<void> _showSmall() async {
+    try {
+      final small = await widget.preview?.call();
+      if (mounted) setState(() => _small = small);
+    } catch (_) {
+      // The original is on its way and reports its own failure.
+    }
   }
 
   void _toggleZoom() {
@@ -566,7 +592,7 @@ class _ZoomableImageState extends State<_ZoomableImage> {
           ),
         );
       }
-      final file = snapshot.data;
+      final file = snapshot.data ?? _small;
       if (file == null) {
         return const Center(
           child: CircularProgressIndicator(color: Colors.white54),

@@ -1580,16 +1580,21 @@ class Workspace extends ChangeNotifier {
     return path;
   }
 
-  /// Downloads a file or image one message mentions (25 MB at most).
+  /// The longest side of a picture shown in the chat itself.
+  static const previewSide = 768;
+
+  /// Downloads a file or image one message mentions (25 MB at most). [small]
+  /// asks for a picture at [previewSide]; an older computer sends it whole.
   Future<Download> download(
     Conversation chat,
     String messageId,
-    String path,
-  ) async {
+    String path, {
+    bool small = false,
+  }) async {
     final result = await _raw(
       'POST',
       '${chat.threadPath}/messages/${routeId(messageId)}/file',
-      json: {'path': path},
+      json: {'path': path, if (small) 'side': previewSide},
       limit: maxFileBytes,
     );
     return Download(
@@ -1637,12 +1642,16 @@ class Workspace extends ChangeNotifier {
   }
 
   /// The picture of a screen message whose pixels are not inline.
-  Future<Uint8List> messageImage(Conversation chat, String messageId) async =>
-      (await _raw(
-        'GET',
-        '${chat.threadPath}/messages/${routeId(messageId)}/image',
-        limit: maxImageBytes * 2,
-      )).bytes;
+  Future<Uint8List> messageImage(
+    Conversation chat,
+    String messageId, {
+    bool small = false,
+  }) async => (await _raw(
+    'GET',
+    '${chat.threadPath}/messages/${routeId(messageId)}/image',
+    query: small ? {'side': '$previewSide'} : null,
+    limit: maxImageBytes * 2,
+  )).bytes;
 
   /// The transcript as `markdown` or `json`.
   Future<Download> export(Conversation chat, String format) async {

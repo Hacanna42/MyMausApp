@@ -75,18 +75,25 @@ Future<String?> saveFileDownload(FileDownload file, {String? name}) async {
 
 /// Recently fetched images, so scrolling does not refetch them.
 final _cache =
-    <(Workspace, Connection?, String, String, String), Future<Download>>{};
+    <
+      (Workspace, Connection?, String, String, String, bool),
+      Future<Download>
+    >{};
 
 /// One image a message carries, fetched once and shared by every view of it.
+/// [small] is the copy shown in the chat; full screen, saving and sharing use
+/// the original. An animation has no small copy.
 Future<Download> fetchAttachment(
   Workspace store,
   Conversation chat,
   String messageId,
-  String path,
-) {
-  final key = (store, store.current, chat.thread, messageId, path);
+  String path, {
+  bool small = false,
+}) {
+  if (small && path.toLowerCase().endsWith('.gif')) small = false;
+  final key = (store, store.current, chat.thread, messageId, path, small);
   if (_cache[key] case final hit?) return hit;
-  final future = _download(store, chat, messageId, path);
+  final future = _download(store, chat, messageId, path, small);
   _cache[key] = future;
   if (_cache.length > 40) _cache.remove(_cache.keys.first);
   future.then<void>(
@@ -103,9 +110,10 @@ Future<Download> _download(
   Conversation chat,
   String messageId,
   String path,
+  bool small,
 ) async {
   try {
-    return await store.download(chat, messageId, path);
+    return await store.download(chat, messageId, path, small: small);
   } catch (failure) {
     // Images uploaded from a phone also live at /api/attachments/<name>.
     final name = displayName(null, path, 'image');
@@ -340,12 +348,15 @@ class _AttachmentViewState extends State<AttachmentView> {
     }
   }
 
-  void _load() => image = fetchAttachment(
+  Future<Download> _picture({required bool small}) => fetchAttachment(
     widget.store,
     widget.chat,
     widget.messageId,
     path,
+    small: small,
   );
+
+  void _load() => image = _picture(small: true);
 
   /// Files past the in-memory limit skip the preview and stream to disk.
   bool get _large {
@@ -792,10 +803,17 @@ class _AttachmentViewState extends State<AttachmentView> {
     );
   }
 
-  void _openImage(Download file) => Navigator.of(context).push(
+  void _openImage(Download shown) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) =>
-          ImageGalleryPage(images: [GalleryImage(name, () async => file)]),
+      builder: (_) => ImageGalleryPage(
+        images: [
+          GalleryImage(
+            name,
+            () => _picture(small: false),
+            preview: () async => shown,
+          ),
+        ],
+      ),
     ),
   );
 
@@ -868,9 +886,9 @@ class ScreenShot extends StatefulWidget {
 }
 
 class _ScreenShotState extends State<ScreenShot> {
-  late Future<Uint8List> bytes = _load();
+  late Future<Uint8List> bytes = _load(small: true);
 
-  Future<Uint8List> _load() async {
+  Future<Uint8List> _load({required bool small}) async {
     if (field(widget.message, 'png') case final encoded?) {
       final comma = encoded.indexOf(',');
       return base64Decode(
@@ -879,7 +897,11 @@ class _ScreenShotState extends State<ScreenShot> {
             : encoded.trim(),
       );
     }
-    return widget.store.messageImage(widget.chat, field(widget.message, 'id')!);
+    return widget.store.messageImage(
+      widget.chat,
+      field(widget.message, 'id')!,
+      small: small,
+    );
   }
 
   @override
@@ -898,7 +920,7 @@ class _ScreenShotState extends State<ScreenShot> {
       }
       if (snapshot.hasError) {
         return TextButton.icon(
-          onPressed: () => setState(() => bytes = _load()),
+          onPressed: () => setState(() => bytes = _load(small: true)),
           icon: const Icon(Icons.desktop_access_disabled_outlined),
           label: Text(
             tr('화면을 불러오지 못했어요. 다시 시도', "Couldn't load the screen. Try again"),
@@ -908,49 +930,25 @@ class _ScreenShotState extends State<ScreenShot> {
       if (!snapshot.hasData) return const LinearProgressIndicator();
       final file = Download(snapshot.data!, 'screen.png', 'image/png');
       return GestureDetector(
-        onTap: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => ImageViewer(file: file))),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ImageGalleryPage(
+              images: [
+                GalleryImage(
+                  file.name,
+                  () async =>
+                      Download(await _load(small: false), file.name, file.mime),
+                  preview: () async => file,
+                ),
+              ],
+            ),
+          ),
+        ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Image.memory(file.bytes, fit: BoxFit.contain),
         ),
       );
     },
-  );
-}
-
-/// Full-screen, zoomable image with a share action.
-class ImageViewer extends StatelessWidget {
-  const ImageViewer({super.key, required this.file});
-  final Download file;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    appBar: AppBar(
-      backgroundColor: Colors.black,
-      foregroundColor: Colors.white,
-      title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      actions: [
-        IconButton(
-          tooltip: tr('공유', 'Share'),
-          onPressed: () async {
-            try {
-              await shareDownload(file);
-            } catch (_) {
-              if (context.mounted) {
-                notice(context, tr('공유하지 못했어요.', "Couldn't share."));
-              }
-            }
-          },
-          icon: const Icon(Icons.share_outlined),
-        ),
-      ],
-    ),
-    body: InteractiveViewer(
-      maxScale: 6,
-      child: Center(child: Image.memory(file.bytes)),
-    ),
   );
 }

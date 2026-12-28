@@ -53,7 +53,11 @@ class _ScreenStore extends Workspace {
   final asked = <String>[];
 
   @override
-  Future<Uint8List> messageImage(Conversation chat, String messageId) {
+  Future<Uint8List> messageImage(
+    Conversation chat,
+    String messageId, {
+    bool small = false,
+  }) {
     asked.add(messageId);
     return answer();
   }

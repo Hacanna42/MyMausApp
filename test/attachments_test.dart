@@ -21,12 +21,19 @@ final _pixel = base64Decode(
 );
 
 class _PictureWorkspace extends Workspace {
+  /// The pictures asked for, each by whether the small copy was enough.
+  final asked = <(String, bool)>[];
+
   @override
   Future<Download> download(
     Conversation chat,
     String messageId,
-    String path,
-  ) async => Download(_pixel, path.split('/').last, 'image/png');
+    String path, {
+    bool small = false,
+  }) async {
+    asked.add((path, small));
+    return Download(_pixel, path.split('/').last, 'image/png');
+  }
 }
 
 /// A 9x20 PNG, shaped like a phone screenshot.
@@ -40,8 +47,9 @@ class _ScreenshotWorkspace extends Workspace {
   Future<Download> download(
     Conversation chat,
     String messageId,
-    String path,
-  ) async => Download(_tall, path.split('/').last, 'image/png');
+    String path, {
+    bool small = false,
+  }) async => Download(_tall, path.split('/').last, 'image/png');
 }
 
 /// Builds a zip with one stored and one deflated file, the way most tools do.
@@ -215,6 +223,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ImageGalleryPage), findsOneWidget);
     expect(find.text('4 / 4'), findsWidgets);
+  });
+
+  testWidgets('the chat shows a small copy and full screen the original', (
+    tester,
+  ) async {
+    final store = _PictureWorkspace();
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AttachmentView(
+            store: store,
+            chat: const Conversation('b', 't', 'QA', room: false),
+            messageId: 'small-first',
+            item: const {'kind': 'image', 'path': '/tmp/photo.png'},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(store.asked, [('/tmp/photo.png', true)]);
+    await tester.tap(find.byType(Image));
+    await tester.pumpAndSettle();
+    expect(store.asked, [('/tmp/photo.png', true), ('/tmp/photo.png', false)]);
   });
 
   testWidgets('tall screenshots show whole in narrower tiles', (tester) async {
