@@ -35,7 +35,11 @@ class RoutineBook extends ChangeNotifier {
   List<Json> runs = [];
   List<Json> webhooks = [];
 
-  /// Webhooks are managed on the computer; a paired phone may not list them.
+  /// Minutes a run may work when its routine sets no limit, for a bot's run
+  /// and a room goal's. Older computers don't say and let it run on.
+  Json? runLimits;
+
+  /// An older computer does not list its webhooks to a paired phone.
   bool webhooksListed = false;
   bool loading = true;
   bool loaded = false;
@@ -85,6 +89,7 @@ class RoutineBook extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       routines = objects(result['routines']);
       runs = objects(result['runs']);
+      runLimits = object(result['runLimits']);
       error = null;
       unavailable = false;
       loaded = true;
@@ -224,6 +229,43 @@ class RoutineBook extends ChangeNotifier {
     _put(routines, saved);
     _changed();
     return saved;
+  }
+
+  String _hookPath(String id) => '/api/webhooks/${routeId(id)}';
+
+  /// Creates when [id] is null, otherwise updates. A new webhook's answer
+  /// carries its address under `credential`.
+  Future<Json> saveWebhook(Json body, {String? id}) async {
+    final api = store.api;
+    final result = id == null
+        ? await send('POST', '/api/webhooks', body: body)
+        : await send('PATCH', _hookPath(id), body: body);
+    _checkConnection(api);
+    _put(webhooks, object(result['webhook']));
+    _changed();
+    return result;
+  }
+
+  Future<Json> rotateWebhook(String id) async {
+    final api = store.api;
+    final result = await send('POST', '${_hookPath(id)}/rotate');
+    _checkConnection(api);
+    _put(webhooks, object(result['webhook']));
+    _changed();
+    return result;
+  }
+
+  Future<void> testWebhook(String id) => send('POST', '${_hookPath(id)}/test');
+
+  Future<void> deleteWebhook(String id) async {
+    final api = store.api;
+    await send('DELETE', _hookPath(id));
+    _checkConnection(api);
+    webhooks = [
+      for (final row in webhooks)
+        if (row['id'] != id) row,
+    ];
+    _changed();
   }
 
   /// GET /api/config and /api/instances, for [cloudReady]; null when the

@@ -360,6 +360,8 @@ String effortLabel(String? effort) => switch (effort?.toLowerCase()) {
   'high' => tr('높음', 'High'),
   'xhigh' => tr('매우 높음', 'Extra high'),
   'max' => tr('최대', 'Max'),
+  'ultra' => tr('울트라', 'Ultra'),
+  'persistent' => tr('지속', 'Persistent'),
   final other => other,
 };
 

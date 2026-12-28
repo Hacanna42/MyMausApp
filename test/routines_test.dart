@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymausbot/app_language.dart';
+import 'package:mymausbot/computer_abilities.dart';
 import 'package:mymausbot/features/routines.dart';
 import 'package:mymausbot/features/routines_book.dart';
+import 'package:mymausbot/features/routines_editor.dart';
 import 'package:mymausbot/features/routines_rules.dart';
 import 'package:mymausbot/protocol.dart';
 import 'package:mymausbot/settings/app_skin.dart';
@@ -993,5 +995,164 @@ void main() {
     expect(find.text('Webhooks'), findsOneWidget);
     expect(find.text('Create a routine'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
+  });
+
+  group('what a newer computer takes from a phone', () {
+    late Workspace store;
+    late RoutineBook book;
+    late List<(String, String, Json?)> sent;
+
+    Future<void> open(
+      WidgetTester tester, {
+      Json? abilities = const {'automations': 4},
+      List<Json> webhooks = const [],
+    }) async {
+      sent = [];
+      store = Workspace()
+        ..abilities = ComputerAbilities.read(abilities)
+        ..bots = {
+          'a': {'id': 'a', 'name': '비서'},
+        };
+      book = RoutineBook(
+        store,
+        frames: const Stream.empty(),
+        call: (method, path, {body}) async {
+          sent.add((method, path, body));
+          return switch ((method, path)) {
+            ('GET', '/api/routines') => {
+              'routines': [
+                {
+                  'id': 'r1',
+                  'name': '아침 브리핑',
+                  'prompt': '정리해 줘',
+                  'botId': 'a',
+                  'runOn': 'maus',
+                  'enabled': true,
+                  'sameConversation': true,
+                  'pushLine': '브리핑 도착',
+                  'modelSelection': {'instanceId': 'codex', 'model': 'm1'},
+                  'schedule': {
+                    'type': 'daily',
+                    'time': '09:00',
+                    'weekdays': [0, 1, 2, 3, 4, 5, 6],
+                  },
+                },
+              ],
+              'runs': <Json>[],
+              'runLimits': {'runMinutes': 180, 'goalMinutes': 720},
+            },
+            ('GET', '/api/webhooks') => {'webhooks': webhooks},
+            ('POST', '/api/webhooks') => {
+              'webhook': {'id': 'w1', 'enabled': true, ...?body},
+              'credential': {'url': 'https://hooks.example/hooks/e/pw'},
+            },
+            _ => {
+              'routine': {'id': 'r1', ...?body},
+            },
+          };
+        },
+      );
+      addTearDown(store.dispose);
+      addTearDown(book.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoutinesPage(store: store, book: book),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> edit(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoutineEditor(book: book, routine: book.routines.single),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<Json> save(WidgetTester tester) async {
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      return sent.lastWhere((call) => call.$1 == 'PATCH').$3!;
+    }
+
+    testWidgets('a routine keeps its chat, model and alert when edited', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 4000);
+      addTearDown(tester.view.reset);
+      await open(tester);
+      await edit(tester);
+      expect(find.text('기본 (3시간)'), findsOneWidget);
+      final body = await save(tester);
+      expect(body['sameConversation'], isTrue);
+      expect(body['pushLine'], '브리핑 도착');
+      expect(body['modelSelection'], {'instanceId': 'codex', 'model': 'm1'});
+    });
+
+    testWidgets('a routine can start over and drop its alert', (tester) async {
+      tester.view.physicalSize = const Size(1200, 4000);
+      addTearDown(tester.view.reset);
+      await open(tester);
+      await edit(tester);
+      await tester.tap(find.byType(Switch));
+      await tester.enterText(find.byType(TextField).last, ' ');
+      final body = await save(tester);
+      expect(body['sameConversation'], isFalse);
+      expect(body, containsPair('pushLine', null));
+    });
+
+    testWidgets('an older computer is not sent what it does not know', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 4000);
+      addTearDown(tester.view.reset);
+      await open(tester, abilities: null);
+      await edit(tester);
+      expect(find.byType(Switch), findsNothing);
+      final body = await save(tester);
+      expect(
+        body.keys,
+        isNot(anyOf(contains('sameConversation'), contains('pushLine'))),
+      );
+    });
+
+    testWidgets('a webhook is made here and shows its address once', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('외부 연결'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('새 외부 연결'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '주문');
+      await tester.enterText(find.byType(TextField).last, '정리해 줘');
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      expect(sent.last.$2, '/api/webhooks');
+      expect(sent.last.$3, {'name': '주문', 'prompt': '정리해 줘', 'botId': 'a'});
+      expect(find.text('https://hooks.example/hooks/e/pw'), findsOneWidget);
+      await tester.tap(find.text('닫기'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://hooks.example/hooks/e/pw'), findsNothing);
+      expect(find.text('주문'), findsOneWidget);
+      expect(find.byTooltip('외부 연결 메뉴'), findsOneWidget);
+    });
+
+    testWidgets('webhooks of an older computer stay read-only', (tester) async {
+      await open(
+        tester,
+        abilities: null,
+        webhooks: [
+          {'id': 'w1', 'name': '주문', 'botId': 'a', 'enabled': true},
+        ],
+      );
+      await tester.tap(find.text('외부 연결'));
+      await tester.pumpAndSettle();
+      expect(find.text('주문'), findsOneWidget);
+      expect(find.byTooltip('외부 연결 메뉴'), findsNothing);
+      expect(find.text('새 외부 연결'), findsNothing);
+    });
   });
 }

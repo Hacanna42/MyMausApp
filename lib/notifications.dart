@@ -234,7 +234,9 @@ class LiveNotifications {
         ? '[CONFIRM] - ${speaker ?? headline}'
         : name ?? headline;
     final detail = _notificationLine(
-      _withoutTags(field(notification, 'body')),
+      // The line the person wrote for this routine's finished alert.
+      (kind == 'done' && routine ? field(notification, 'pushLine') : null) ??
+          _withoutTags(field(notification, 'body')),
       240,
     );
     final plainReply = kind == 'done' && !routine;

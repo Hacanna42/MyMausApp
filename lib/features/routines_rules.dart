@@ -33,6 +33,7 @@ const promptLimit = 20000;
 const legacyDurationMinutes = 30;
 final timeoutOptions = [for (var m = 5; m <= 240; m += 5) m];
 const intervalPresets = [5, 10, 15, 30, 60];
+const pushLineLimit = 100;
 const defaultIntervalTimeout = 30;
 const activeStatuses = {'queued', 'running', 'waiting'};
 
@@ -805,6 +806,7 @@ Json routineBody({
   required bool creating,
   int durationMinutes = legacyDurationMinutes,
   int? timeoutMinutes,
+  Json extra = const {},
 }) {
   final trimmedName = name.trim();
   final trimmedPrompt = prompt.trim();
@@ -820,7 +822,17 @@ Json routineBody({
     'schedule': schedule,
     'durationMinutes': durationMinutes,
     if (timeoutMinutes != null || !creating) 'timeoutMinutes': timeoutMinutes,
+    ...extra,
   };
+}
+
+/// What happens to a run without a limit of its own: the computer's [limits]
+/// end it, or on an older one nothing does.
+String noLimitText(Json? limits, {bool room = false}) {
+  final minutes = millis(limits?[room ? 'goalMinutes' : 'runMinutes']);
+  if (minutes == null) return tr('제한 없음', 'No limit');
+  final span = durationText(Duration(minutes: minutes));
+  return tr('기본 ($span)', 'Default ($span)');
 }
 
 /// Whether pause/resume means anything: a one-time routine that already ran

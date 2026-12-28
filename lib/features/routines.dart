@@ -13,6 +13,7 @@ import 'routines_detail.dart';
 import 'routines_editor.dart';
 import 'routines_rules.dart';
 import 'routines_widgets.dart';
+import 'webhooks.dart';
 
 /// Scheduled routines on the selected computer, grouped by the bot that runs
 /// them, with webhook triggers and the latest runs underneath.
@@ -172,10 +173,18 @@ class _RoutinesPageState extends State<RoutinesPage> {
                   title: tr('아직 외부 연결이 없어요.', 'No webhooks yet.'),
                   body: tr(
                     keepWords(
-                      '다른 서비스에서 연결 주소를 호출하면 봇이 작업을 시작해요. 연결 주소는 컴퓨터에서 만드세요.',
+                      canManageWebhooks(book)
+                          ? '다른 서비스에서 연결 주소를 호출하면 봇이 작업을 시작해요.'
+                          : '다른 서비스에서 연결 주소를 호출하면 봇이 작업을 시작해요. 연결 주소는 컴퓨터에서 만드세요.',
                     ),
-                    'The bot starts when another service calls the link. Set up the link on your computer.',
+                    canManageWebhooks(book)
+                        ? 'The bot starts when another service calls the link.'
+                        : 'The bot starts when another service calls the link. Set up the link on your computer.',
                   ),
+                  createLabel: tr('새 외부 연결', 'New webhook'),
+                  onCreate: canManageWebhooks(book)
+                      ? () => unawaited(showWebhookEditor(context, book))
+                      : null,
                 )
               else
                 ..._webhooks(context),
@@ -242,7 +251,16 @@ class _RoutinesPageState extends State<RoutinesPage> {
         ),
         // With none yet, the empty state offers the one button instead.
         floatingActionButton:
-            book.unavailable || groups.isEmpty || (!scoped && _section != 0)
+            !scoped &&
+                _section == 2 &&
+                canManageWebhooks(book) &&
+                book.webhooks.isNotEmpty
+            ? FloatingActionButton.extended(
+                onPressed: () => unawaited(showWebhookEditor(context, book)),
+                icon: const Icon(Icons.add),
+                label: Text(tr('새 외부 연결', 'New webhook')),
+              )
+            : book.unavailable || groups.isEmpty || (!scoped && _section != 0)
             ? null
             : FloatingActionButton.extended(
                 onPressed: _create,
@@ -303,14 +321,21 @@ class _RoutinesPageState extends State<RoutinesPage> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
         child: Text(
           tr(
-            keepWords('외부 서비스가 요청을 보내면 봇이 실행돼요. $note'),
-            'A bot runs when an outside service sends a request. $noteEn',
+            keepWords(
+              [
+                '외부 서비스가 요청을 보내면 봇이 실행돼요.',
+                if (!canManageWebhooks(book)) note,
+              ].join(' '),
+            ),
+            [
+              'A bot runs when an outside service sends a request.',
+              if (!canManageWebhooks(book)) noteEn,
+            ].join(' '),
           ),
           style: style,
         ),
       ),
-      for (final hook in book.webhooks)
-        _WebhookTile(store: widget.store, hook: hook),
+      for (final hook in book.webhooks) _WebhookTile(book: book, hook: hook),
     ];
   }
 }
@@ -408,9 +433,11 @@ class _RoutineCard extends StatelessWidget {
 }
 
 class _WebhookTile extends StatelessWidget {
-  const _WebhookTile({required this.store, required this.hook});
-  final Workspace store;
+  const _WebhookTile({required this.book, required this.hook});
+  final RoutineBook book;
   final Json hook;
+
+  Workspace get store => book.store;
 
   @override
   Widget build(BuildContext context) {
@@ -443,7 +470,9 @@ class _WebhookTile extends StatelessWidget {
             tr('$count회', count == 1 ? '1 request' : '$count requests'),
         ].join(' · '),
       ),
-      trailing: bot != null && thread != null
+      trailing: canManageWebhooks(book)
+          ? WebhookMenu(book: book, hook: hook)
+          : bot != null && thread != null
           ? const Icon(Icons.chevron_right)
           : null,
       onTap: bot != null && thread != null
@@ -495,11 +524,13 @@ class _Empty extends StatelessWidget {
     required this.title,
     required this.body,
     this.onCreate,
+    this.createLabel,
   });
   final IconData icon;
   final String title;
   final String body;
   final VoidCallback? onCreate;
+  final String? createLabel;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -526,7 +557,7 @@ class _Empty extends StatelessWidget {
           FilledButton.icon(
             onPressed: create,
             icon: const Icon(Icons.add),
-            label: Text(tr('새 루틴 만들기', 'Create a routine')),
+            label: Text(createLabel ?? tr('새 루틴 만들기', 'Create a routine')),
           ),
         ],
       ],

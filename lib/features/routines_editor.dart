@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_language.dart';
+import '../chat/model_sheet.dart';
 import '../protocol.dart';
 import '../ui_common.dart' show keepWords;
 import 'routines_book.dart';
@@ -61,12 +62,22 @@ class _RoutineEditorState extends State<RoutineEditor> {
       !intervalPresets.contains(draft.everyMinutes) &&
       draft.kind == ScheduleKind.interval;
   late bool timeoutDefaulted = seed != null;
+  late final pushLine = TextEditingController(text: field(seed, 'pushLine'));
+
+  /// A new routine continues one chat, as one made on the computer does.
+  late bool sameConversation =
+      seed == null || seed!['sameConversation'] == true;
+  late Json? model = object(seed?['modelSelection']);
   (Json, Json)? cloud;
   bool cloudChecked = false;
   bool saving = false;
   String? error;
 
   bool get creating => seed == null;
+
+  /// Older computers don't take these settings.
+  bool get newer => widget.book.store.abilities.has('automations');
+  bool get repeats => draft.kind != ScheduleKind.once;
 
   List<Json> get bots => widget.book.store.bots.values
       .where((bot) => bot['hidden'] != true)
@@ -77,6 +88,15 @@ class _RoutineEditorState extends State<RoutineEditor> {
     super.initState();
     if (botId.isEmpty) botId = field(bots.firstOrNull, 'id') ?? '';
     unawaited(_checkCloud());
+    final store = widget.book.store;
+    // Only to name the chosen model.
+    if (model != null && store.instances == null && store.connected) {
+      unawaited(
+        store.loadInstances().then<void>((_) {
+          if (mounted) setState(() {});
+        }, onError: (Object _) {}),
+      );
+    }
   }
 
   Future<void> _checkCloud() async {
@@ -90,7 +110,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
 
   @override
   void dispose() {
-    for (final c in [name, prompt, custom, cron, zone]) {
+    for (final c in [name, prompt, custom, cron, zone, pushLine]) {
       c.dispose();
     }
     super.dispose();
@@ -139,6 +159,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
         durationMinutes:
             millis(seed?['durationMinutes']) ?? legacyDurationMinutes,
         timeoutMinutes: timeout,
+        extra: _newerFields(),
       );
       await widget.book.save(body, id: field(seed, 'id'));
       if (!mounted) return;
@@ -149,6 +170,26 @@ class _RoutineEditorState extends State<RoutineEditor> {
       if (mounted) setState(() => saving = false);
     }
   }
+
+  Json _newerFields() {
+    if (!newer) return const {};
+    final line = pushLine.text.trim();
+    return {
+      if (repeats) 'sameConversation': sameConversation,
+      if (model != null || !creating) 'modelSelection': model,
+      if (line.isNotEmpty || !creating) 'pushLine': line.isEmpty ? null : line,
+    };
+  }
+
+  void _pickModel() => unawaited(
+    showModelChoice(
+      context,
+      widget.book.store,
+      selected: model,
+      inherit: tr('봇의 모델 그대로', "The bot's own model"),
+      onChanged: (selection) => setState(() => model = selection),
+    ),
+  );
 
   void _kind(ScheduleKind kind) => setState(() {
     draft.kind = kind;
@@ -352,21 +393,63 @@ class _RoutineEditorState extends State<RoutineEditor> {
         ),
         const SizedBox(height: 8),
         ..._schedule(),
+        if (newer && repeats)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('한 대화에서 이어가기', 'Keep one conversation')),
+            subtitle: Text(
+              sameConversation
+                  ? tr(
+                      keepWords('지난 실행의 내용을 기억하며 같은 대화에서 이어서 일해요.'),
+                      'Each run continues the same chat and remembers the last one.',
+                    )
+                  : tr(
+                      keepWords('실행할 때마다 새 대화에서 처음부터 시작해요.'),
+                      'Each run starts over in a new chat.',
+                    ),
+            ),
+            value: sameConversation,
+            onChanged: (on) => setState(() => sameConversation = on),
+          ),
         _Footer(
-          draft.kind == ScheduleKind.interval
-              ? tr(
-                  keepWords(
-                    '매번 새 대화 맥락으로 실행하고, 결과는 한 대화에 모아요. 아직 실행 중인 작업이 있으면 다음 차례를 건너뛰어요.',
+          [
+            if (!newer)
+              tr(
+                keepWords('실행할 때마다 새로운 맥락으로 시작하고 결과는 한 대화에 모여요.'),
+                'Each run starts fresh, and the results collect in one chat.',
+              ),
+            draft.kind == ScheduleKind.interval
+                ? tr(
+                    keepWords('아직 실행 중인 작업이 있으면 다음 차례를 건너뛰어요.'),
+                    'If a run is still going, the next one is skipped.',
+                  )
+                : tr(
+                    keepWords('시간은 연결된 컴퓨터의 시간대를 따라요.'),
+                    "Times follow the connected computer's time zone.",
                   ),
-                  'Each run starts with fresh context, and results appear in one chat. If a run is still going, the next one is skipped.',
-                )
-              : tr(
-                  keepWords(
-                    '실행할 때마다 새로운 맥락으로 시작하고 결과는 한 대화에 모여요. 시간은 연결된 컴퓨터의 시간대를 따라요.',
-                  ),
-                  "Each run starts fresh, and the results collect in one chat. Times follow the connected computer's time zone.",
-                ),
+          ].join(' '),
         ),
+        if (newer) ...[
+          _Heading(tr('모델과 알림', 'Model and alert')),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('이 루틴의 모델', "This routine's model")),
+            subtitle: Text(
+              selectionLabel(widget.book.store, model) ??
+                  tr('봇의 모델 그대로', "The bot's own model"),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickModel,
+          ),
+          TextField(
+            controller: pushLine,
+            maxLength: pushLineLimit,
+            decoration: InputDecoration(
+              labelText: tr('완료 알림 문구 (선택)', 'Finished alert (optional)'),
+              hintText: tr('예: 아침 브리핑이 준비됐어요', 'e.g. Morning brief is ready'),
+            ),
+          ),
+        ],
         _Heading(tr('고급', 'Advanced')),
         DropdownButtonFormField<int?>(
           initialValue: timeout,
@@ -377,7 +460,12 @@ class _RoutineEditorState extends State<RoutineEditor> {
           items: [
             DropdownMenuItem<int?>(
               value: null,
-              child: Text(tr('제한 없음', 'No limit')),
+              child: Text(
+                noLimitText(
+                  widget.book.runLimits,
+                  room: seed?['groupId'] != null,
+                ),
+              ),
             ),
             for (final minutes in {...timeoutOptions, ?timeout})
               DropdownMenuItem<int?>(

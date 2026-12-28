@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_language.dart';
+import '../chat/model_sheet.dart' show selectionLabel;
 import '../protocol.dart';
 import '../ui_common.dart';
 import '../workspace.dart';
@@ -132,13 +133,17 @@ class _Summary extends StatelessWidget {
         Icons.timer_outlined,
         tr('멈추기', 'Time limit'),
         timeout == null
-            ? tr('제한 없음', 'No limit')
+            ? noLimitText(book.runLimits, room: routine['groupId'] != null)
             : tr(
                 '${durationText(Duration(minutes: timeout))} 뒤',
                 durationText(Duration(minutes: timeout)),
               ),
       ),
     ];
+    if (selectionLabel(store, object(routine['modelSelection']))
+        case final model?) {
+      rows.add((Icons.tune_outlined, tr('모델', 'Model'), model));
+    }
     return Card(
       elevation: 0,
       color: raised(context),

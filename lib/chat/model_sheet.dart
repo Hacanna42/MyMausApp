@@ -7,10 +7,13 @@ import '../workspace.dart';
 import 'transcript.dart';
 
 /// A short label for the model a chat runs on.
-String modelLabel(Workspace store, Conversation chat) {
-  final selection = store.modelFor(chat);
+String modelLabel(Workspace store, Conversation chat) =>
+    selectionLabel(store, store.modelFor(chat)) ?? tr('모델', 'Model');
+
+/// The label of a saved model [selection], or null while none is saved.
+String? selectionLabel(Workspace store, Json? selection) {
   final model = field(selection, 'model');
-  if (model == null) return tr('모델', 'Model');
+  if (model == null) return null;
   final instance = objects(
     store.instances,
   ).where((i) => i['instanceId'] == selection!['instanceId']).firstOrNull;
@@ -28,7 +31,41 @@ Future<void> showModelPicker(
   BuildContext context,
   Workspace store,
   Conversation chat,
-) => showModalBottomSheet<void>(
+) => _showPicker(
+  context,
+  store,
+  current: () => store.modelFor(chat),
+  busy: () => store.busy(chat),
+  apply: (selection) => store.setModel(chat, selection!),
+);
+
+/// Picks a model that is kept by the caller, or null for [inherit]'s own.
+Future<void> showModelChoice(
+  BuildContext context,
+  Workspace store, {
+  required Json? selected,
+  required String inherit,
+  required ValueChanged<Json?> onChanged,
+}) {
+  var current = selected;
+  return _showPicker(
+    context,
+    store,
+    current: () => current,
+    busy: () => false,
+    inherit: inherit,
+    apply: (selection) async => onChanged(current = selection),
+  );
+}
+
+Future<void> _showPicker(
+  BuildContext context,
+  Workspace store, {
+  required Json? Function() current,
+  required bool Function() busy,
+  required Future<void> Function(Json? selection) apply,
+  String? inherit,
+}) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
@@ -36,19 +73,33 @@ Future<void> showModelPicker(
     expand: false,
     initialChildSize: .6,
     maxChildSize: .95,
-    builder: (sheet, scroll) =>
-        _ModelPicker(store: store, chat: chat, scroll: scroll),
+    builder: (sheet, scroll) => _ModelPicker(
+      store: store,
+      current: current,
+      busy: busy,
+      apply: apply,
+      inherit: inherit,
+      scroll: scroll,
+    ),
   ),
 );
 
 class _ModelPicker extends StatefulWidget {
   const _ModelPicker({
     required this.store,
-    required this.chat,
+    required this.current,
+    required this.busy,
+    required this.apply,
+    required this.inherit,
     required this.scroll,
   });
   final Workspace store;
-  final Conversation chat;
+  final Json? Function() current;
+  final bool Function() busy;
+  final Future<void> Function(Json? selection) apply;
+
+  /// Offers no model of its own, under this name.
+  final String? inherit;
   final ScrollController scroll;
 
   @override
@@ -60,15 +111,14 @@ class _ModelPickerState extends State<_ModelPicker> {
   late Future<List<Json>> instances = widget.store.loadInstances();
   bool saving = false;
 
-  Future<void> _apply(String instance, String model, String? effort) async {
+  Future<void> _apply(String instance, String model, String? effort) =>
+      _save({'instanceId': instance, 'model': model, 'effort': ?effort});
+
+  Future<void> _save(Json? selection) async {
     if (saving) return;
     setState(() => saving = true);
     try {
-      await widget.store.setModel(widget.chat, {
-        'instanceId': instance,
-        'model': model,
-        'effort': ?effort,
-      });
+      await widget.apply(selection);
     } catch (failure) {
       if (mounted) notice(context, readable(failure));
     } finally {
@@ -112,8 +162,8 @@ class _ModelPickerState extends State<_ModelPicker> {
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
-      final current = widget.store.modelFor(widget.chat);
-      final busy = widget.store.busy(widget.chat);
+      final current = widget.current();
+      final busy = widget.busy();
       final theme = Theme.of(context);
       return ListView(
         controller: widget.scroll,
@@ -146,6 +196,17 @@ class _ModelPickerState extends State<_ModelPicker> {
                   'Stop the bot first to change its model.',
                 ),
               ),
+            ),
+          if (widget.inherit case final label?)
+            ListTile(
+              enabled: !saving,
+              leading: Icon(
+                current == null
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+              ),
+              title: Text(label),
+              onTap: () => _save(null),
             ),
           for (final instance in snapshot.data!)
             ..._instance(instance, current, busy),
