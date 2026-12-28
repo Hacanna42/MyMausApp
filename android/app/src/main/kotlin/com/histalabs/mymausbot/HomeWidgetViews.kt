@@ -219,6 +219,34 @@ internal class HomeWidgetViews(
             }
         }
 
+    /** The picture the app drew of a bot's widget, or what to do while there is none. */
+    fun bot(face: JSONObject?, picture: Bitmap?) = layout(R.layout.home_widget_picture).apply {
+        tint(android.R.id.background, surface)
+        val shown = picture?.takeIf { state != "unpaired" }
+        setViewVisibility(R.id.widget_picture, if (shown == null) View.GONE else View.VISIBLE)
+        setViewVisibility(R.id.widget_title, if (shown == null) View.VISIBLE else View.GONE)
+        if (shown != null) {
+            setImageViewBitmap(R.id.widget_picture, shown)
+            setContentDescription(R.id.widget_picture, face?.optString("title"))
+            setOnClickPendingIntent(android.R.id.background, open("bot", face?.optJSONObject("target")))
+        } else {
+            val chosen = config.optString("widget").isNotEmpty()
+            setTextColor(R.id.widget_title, muted)
+            setTextViewText(
+                R.id.widget_title,
+                when {
+                    face?.optBoolean("gone") == true -> text(R.string.home_widget_bot_gone)
+                    !chosen -> text(R.string.home_widget_choose_bot_widget)
+                    else -> statusText() ?: text(R.string.home_widget_loading)
+                },
+            )
+            setOnClickPendingIntent(
+                android.R.id.background,
+                if (state == "unpaired" || chosen && face == null) open("bot") else settings(),
+            )
+        }
+    }
+
     private fun chat(views: RemoteViews, width: Int, height: Int, inset: Int) {
         val bot = config.optString("bot")
         val matches = config.optString("origin").isNotEmpty() &&

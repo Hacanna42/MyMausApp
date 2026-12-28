@@ -7,6 +7,7 @@ import '../protocol.dart';
 import '../settings/app_skin.dart';
 import '../ui_common.dart';
 import '../workspace.dart';
+import 'bot_widgets.dart';
 import 'home_kit.dart' show BotAvatar, waitingTone;
 import 'home_widget_sync.dart';
 
@@ -116,6 +117,27 @@ class _HomeWidgetsPageState extends State<HomeWidgetsPage>
                       _reload();
                     },
                   ),
+                // The computer doesn't name this one; those with `files`
+                // are new enough to have it.
+                if (widget.store.abilities.has('files'))
+                  ListTile(
+                    title: Text(tr('봇이 만든 위젯', 'Made by your bots')),
+                    subtitle: Text(
+                      tr(
+                        '봇이 만들고 새로 고치는 위젯',
+                        'Widgets a bot makes and keeps up to date',
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, size: 16),
+                    onTap: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => BotWidgetsPage(store: widget.store),
+                        ),
+                      );
+                      _reload();
+                    },
+                  ),
               ],
             ),
           ),
@@ -146,6 +168,9 @@ class _HomeWidgetsPageState extends State<HomeWidgetsPage>
                           title: Text(
                             item['kind'] == 'roster'
                                 ? _WidgetKind.roster.title
+                                : item['kind'] == 'bot'
+                                ? field(item, 'title') ??
+                                      tr('봇이 만든 위젯', 'Made by your bots')
                                 : field(
                                         item['origin'] ==
                                                 widget.store.current?.origin
@@ -166,7 +191,11 @@ class _HomeWidgetsPageState extends State<HomeWidgetsPage>
                                     "${item['columns']} columns",
                                   ),
                                 )
-                              : Text(_WidgetKind.messages.title),
+                              : Text(
+                                  item['kind'] == 'bot'
+                                      ? tr('봇이 만든 위젯', 'Made by your bots')
+                                      : _WidgetKind.messages.title,
+                                ),
                           trailing: const Icon(Icons.chevron_right, size: 16),
                           onTap: () async {
                             await configureHomeWidget(
@@ -877,6 +906,14 @@ Future<void> configureHomeWidget(
       {'id': id},
     );
     if (!context.mounted) return;
+    if (config?['kind'] == 'bot') {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => BotWidgetsPage(store: store, id: id),
+        ),
+      );
+      return;
+    }
     final kind = switch (config?['kind']) {
       'messages' => _WidgetKind.messages,
       'roster' => _WidgetKind.roster,

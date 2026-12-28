@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,7 @@ import android.os.Looper
 import android.util.SizeF
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.UUID
 import org.json.JSONException
 import org.json.JSONObject
@@ -30,13 +32,17 @@ private enum class WidgetKind(
 ) {
     ROSTER("roster", 216, HomeStatusWidget::class.java),
     CHAT("messages", 216, HomeMessagesWidget::class.java),
-    REQUEST("request", 120, HomeRequestWidget::class.java);
+    REQUEST("request", 120, HomeRequestWidget::class.java),
+    BOT("bot", 160, HomeBotWidget::class.java);
 
     fun component(context: Context) = ComponentName(context, receiver)
 }
 
 class HomeMessagesWidget : HomeStatusWidget()
 class HomeRequestWidget : HomeStatusWidget()
+
+/** A widget a bot made. The app draws it; the launcher keeps the last picture. */
+class HomeBotWidget : HomeStatusWidget()
 
 open class HomeStatusWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -46,12 +52,15 @@ open class HomeStatusWidget : AppWidgetProvider() {
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
         draw(context, manager, id, options)
+        // The app draws the picture for the size the launcher gives it.
+        if (kind(manager, id) == WidgetKind.BOT) bridge?.invokeMethod("subscriptionsChanged", null)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val editor = prefs(context).edit()
         ids.forEach { id ->
-            editor.remove("config/$id")
+            editor.remove("config/$id").remove("bot/$id")
+            pictureFile(context, id).delete()
             drafts.remove(id)
         }
         editor.apply()
@@ -193,6 +202,8 @@ open class HomeStatusWidget : AppWidgetProvider() {
 
         private var bridge: MethodChannel? = null
 
+        private fun pictureFile(context: Context, id: Int) = File(context.filesDir, "bot-widget-$id.png")
+
         internal fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
         private fun kind(manager: AppWidgetManager, id: Int): WidgetKind? {
@@ -240,10 +251,30 @@ open class HomeStatusWidget : AppWidgetProvider() {
                         result.success(WidgetKind.entries.flatMap { kind ->
                             if (editing && kind == WidgetKind.REQUEST) emptyList()
                             else manager.getAppWidgetIds(kind.component(context)).map { widget ->
-                                configuration(kind, parse(values.getString("config/$widget", null))) +
-                                    if (editing) mapOf("id" to widget) else emptyMap()
+                                configuration(kind, parse(values.getString("config/$widget", null))) + when {
+                                    kind == WidgetKind.BOT -> mapOf("id" to widget) + size(manager, widget)
+                                    editing -> mapOf("id" to widget)
+                                    else -> emptyMap()
+                                }
                             }
                         })
+                    }
+                    "botWidget" -> {
+                        if (kind(manager, id) == WidgetKind.BOT) {
+                            val picture = call.argument<ByteArray>("picture")
+                            val face = JSONObject()
+                            if (picture == null) {
+                                pictureFile(context, id).delete()
+                                face.put("gone", true)
+                            } else {
+                                pictureFile(context, id).writeBytes(picture)
+                                face.put("title", call.argument<String>("title"))
+                                    .put("target", JSONObject(call.argument<Map<String, Any?>>("target").orEmpty()))
+                            }
+                            values.edit().putString("bot/$id", face.toString()).apply()
+                            draw(context, manager, id)
+                        }
+                        result.success(null)
                     }
                     "pin" -> {
                         val kind = WidgetKind.entries.firstOrNull {
@@ -271,7 +302,7 @@ open class HomeStatusWidget : AppWidgetProvider() {
                             result.error("invalid", "Invalid home widget configuration", null)
                             return@setMethodCallHandler
                         }
-                        values.edit().putString("config/$id", config.toString()).apply()
+                        values.edit().putString("config/$id", config.toString()).remove("bot/$id").apply()
                         draw(context, manager, id)
                         channel.invokeMethod("subscriptionsChanged", null)
                         result.success(null)
@@ -281,8 +312,23 @@ open class HomeStatusWidget : AppWidgetProvider() {
             }
         }
 
+        private fun size(manager: AppWidgetManager, id: Int): Map<String, Int> {
+            val options = manager.getAppWidgetOptions(id)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            return mapOf(
+                "width" to if (width > 0) width else 320,
+                "height" to if (height > 0) height else WidgetKind.BOT.defaultHeight,
+            )
+        }
+
         private fun configuration(kind: WidgetKind, config: JSONObject?) = buildMap {
             put("kind", kind.key)
+            if (kind == WidgetKind.BOT) {
+                for (key in listOf("origin", "bot", "widget", "title")) {
+                    config?.optString(key)?.takeIf(String::isNotEmpty)?.let { put(key, it) }
+                }
+            }
             if (kind == WidgetKind.ROSTER) put("columns", if (config?.optInt("columns") == 3) 3 else 2)
             if (kind == WidgetKind.CHAT) {
                 config?.optString("origin")?.takeIf(String::isNotEmpty)?.let { put("origin", it) }
@@ -311,6 +357,12 @@ open class HomeStatusWidget : AppWidgetProvider() {
                         .put("chatTextSize", textSize).put("chatMessageLimit", messageLimit)
                 }
                 WidgetKind.REQUEST -> JSONObject()
+                WidgetKind.BOT -> {
+                    val origin = (input["origin"] as? String)?.takeIf(String::isNotBlank) ?: return null
+                    val widget = (input["widget"] as? String)?.takeIf(String::isNotBlank) ?: return null
+                    JSONObject().put("origin", origin).put("widget", widget)
+                        .put("bot", input["bot"] as? String).put("title", input["title"] as? String)
+                }
             }
         }
 
@@ -351,6 +403,12 @@ open class HomeStatusWidget : AppWidgetProvider() {
             val config = parse(values.getString("config/$id", null)) ?: JSONObject()
             val draft = if (kind == WidgetKind.REQUEST) draftFor(id, snapshot) else null
             val renderer = HomeWidgetViews(context, id, snapshot, config, draft)
+            if (kind == WidgetKind.BOT) {
+                val file = pictureFile(context, id)
+                val picture = if (file.exists()) BitmapFactory.decodeFile(file.path) else null
+                manager.updateAppWidget(id, renderer.bot(parse(values.getString("bot/$id", null)), picture))
+                return
+            }
             fun render(width: Int, height: Int) = renderer.render(
                 kind.key, width.takeIf { it > 0 } ?: 280,
                 height.takeIf { it > 0 } ?: kind.defaultHeight,

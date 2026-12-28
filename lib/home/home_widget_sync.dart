@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:flutter/material.dart' show StringCharacters, ThemeData;
 
 import '../app_language.dart';
 import '../avatar_cache.dart';
@@ -17,6 +17,7 @@ import '../notification_answers.dart'
 import '../protocol.dart';
 import '../ui_common.dart' show botColor;
 import '../workspace.dart';
+import 'bot_widgets.dart';
 import 'roster.dart';
 
 const homeWidgetChannel = MethodChannel('mymaus/homeWidget');
@@ -132,6 +133,7 @@ class _WidgetAvatar {
 class HomeWidgetSync {
   HomeWidgetSync(this.store, this.feed) {
     if (defaultTargetPlatform != TargetPlatform.android) return;
+    _botWidgets = BotWidgetPictures(store);
     store.addListener(_schedule);
     feed.addListener(_schedule);
     _frames = store.frames.listen(_frame, onError: (Object _) {});
@@ -152,6 +154,7 @@ class HomeWidgetSync {
   final _avatars = <String, _WidgetAvatar>{};
   final _resolved = <(String, String)>{};
   StreamSubscription<Json>? _frames;
+  BotWidgetPictures? _botWidgets;
   Timer? _update;
   MausApi? _api;
   MausApi? _avatarApi;
@@ -184,7 +187,10 @@ class HomeWidgetSync {
     return decision.name;
   }
 
-  void configureAppearance(Json palette, String language) {
+  void configureAppearance(Json palette, String language, [ThemeData? theme]) {
+    if (theme != null) {
+      _botWidgets?.configure(theme, (jsonEncode(palette), language));
+    }
     if (mapEquals(_palette, palette) && _language == language) return;
     _palette = palette;
     _language = language;
@@ -202,6 +208,10 @@ class HomeWidgetSync {
         for (final row in result?.whereType<Map>() ?? const <Map>[])
           row.cast<String, dynamic>(),
       ];
+      _botWidgets?.place([
+        for (final row in _subscriptions)
+          if (row['kind'] == 'bot') row,
+      ]);
       _schedule();
     } on PlatformException {
       // The next configuration change or connection update can refresh it.
@@ -631,6 +641,7 @@ class HomeWidgetSync {
     _update?.cancel();
     _pruneAvatars((_, _) => true);
     unawaited(_frames?.cancel());
+    _botWidgets?.dispose();
     if (_frames != null) homeWidgetChannel.setMethodCallHandler(null);
   }
 }

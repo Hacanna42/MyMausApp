@@ -200,12 +200,16 @@ class WidgetCard extends StatefulWidget {
     required this.chat,
     required this.message,
     required this.payload,
+    this.bare = false,
   });
 
   final Workspace store;
   final Conversation chat;
   final Json message;
   final Json payload;
+
+  /// Without the frame and label of a chat card, as on the home screen.
+  final bool bare;
 
   @override
   State<WidgetCard> createState() => _WidgetCardState();
@@ -386,57 +390,63 @@ class _WidgetCardState extends State<WidgetCard> with CardAction {
       ),
       _ => (Icons.widgets_outlined, tr('위젯', 'Widget')),
     };
+    final children = [
+      if (title != null) CardTitle(title),
+      if (caption != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 4),
+          child: Text(
+            caption,
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      if (root['type'] == 'ListView')
+        _list(root)
+      else
+        ..._children(root).map(_node),
+      if (showFooter(confirm) || showFooter(cancel))
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (showFooter(cancel))
+                OutlinedButton(
+                  onPressed: _enabled(cancel) ? () => _press('cancel') : null,
+                  child: Text(cancel!.label),
+                ),
+              if (showFooter(confirm))
+                FilledButton(
+                  onPressed: _enabled(confirm) ? () => _press('confirm') : null,
+                  child: _pressed == 'confirm'
+                      ? const _Spinner()
+                      : Text(confirm!.label),
+                ),
+            ],
+          ),
+        ),
+      if (settled != null)
+        CardNote(
+          words(settled, 'label') ?? tr('답했어요', 'Answered'),
+          icon: settled['tone'] == 'cancel'
+              ? Icons.close
+              : Icons.check_circle_outline,
+        ),
+    ];
+    if (widget.bare) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      );
+    }
     return CardFrame(
       icon: kindIcon,
       label: words(status, 'text') ?? words(root, 'meta') ?? kind,
       tone: settled == null ? moss : scheme.outline,
-      children: [
-        if (title != null) CardTitle(title),
-        if (caption != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2, bottom: 4),
-            child: Text(
-              caption,
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-          ),
-        if (root['type'] == 'ListView')
-          _list(root)
-        else
-          ..._children(root).map(_node),
-        if (showFooter(confirm) || showFooter(cancel))
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (showFooter(cancel))
-                  OutlinedButton(
-                    onPressed: _enabled(cancel) ? () => _press('cancel') : null,
-                    child: Text(cancel!.label),
-                  ),
-                if (showFooter(confirm))
-                  FilledButton(
-                    onPressed: _enabled(confirm)
-                        ? () => _press('confirm')
-                        : null,
-                    child: _pressed == 'confirm'
-                        ? const _Spinner()
-                        : Text(confirm!.label),
-                  ),
-              ],
-            ),
-          ),
-        if (settled != null)
-          CardNote(
-            words(settled, 'label') ?? tr('답했어요', 'Answered'),
-            icon: settled['tone'] == 'cancel'
-                ? Icons.close
-                : Icons.check_circle_outline,
-          ),
-      ],
+      children: children,
     );
   }
 

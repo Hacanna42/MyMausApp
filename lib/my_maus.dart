@@ -270,21 +270,29 @@ class _DashboardState extends State<Dashboard> {
     final scheme = theme.colorScheme;
     final myBubble = bubbleColors(context, true, palette: scheme);
     if (theme.extension<SkinColors>() case final colors?) {
-      _homeWidget.configureAppearance({
-        'surface': scheme.surface.toARGB32(),
-        'panel': colors.card.toARGB32(),
-        'composer': colors.composer.toARGB32(),
-        'dark': theme.brightness == Brightness.dark,
-        'myBubble': myBubble.fill.toARGB32(),
-        'myBubbleInk': myBubble.text.toARGB32(),
-        'bubble': bubbleColors(context, false, palette: scheme).fill.toARGB32(),
-        'action': scheme.primary.toARGB32(),
-        'onAction': scheme.onPrimary.toARGB32(),
-        'ink': colors.ink.toARGB32(),
-        'muted': colors.inkSecondary.toARGB32(),
-        'accent': colors.accentText.toARGB32(),
-        'warning': waitingTone(scheme).toARGB32(),
-      }, Localizations.localeOf(context).languageCode);
+      _homeWidget.configureAppearance(
+        {
+          'surface': scheme.surface.toARGB32(),
+          'panel': colors.card.toARGB32(),
+          'composer': colors.composer.toARGB32(),
+          'dark': theme.brightness == Brightness.dark,
+          'myBubble': myBubble.fill.toARGB32(),
+          'myBubbleInk': myBubble.text.toARGB32(),
+          'bubble': bubbleColors(
+            context,
+            false,
+            palette: scheme,
+          ).fill.toARGB32(),
+          'action': scheme.primary.toARGB32(),
+          'onAction': scheme.onPrimary.toARGB32(),
+          'ink': colors.ink.toARGB32(),
+          'muted': colors.inkSecondary.toARGB32(),
+          'accent': colors.accentText.toARGB32(),
+          'warning': waitingTone(scheme).toARGB32(),
+        },
+        Localizations.localeOf(context).languageCode,
+        theme,
+      );
     }
     _workStatus.configure(
       enabled: settings?.loaded == true && settings!.notifyProgress,

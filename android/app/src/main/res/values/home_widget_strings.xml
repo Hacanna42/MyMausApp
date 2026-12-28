@@ -51,4 +51,8 @@
     <string name="home_widget_selected_choice">Selected: %1$s</string>
     <string name="home_widget_allow">Allow</string>
     <string name="home_widget_deny">Deny</string>
+    <string name="home_widget_bot_title">Made by your bots</string>
+    <string name="home_widget_bot_preview">A widget a bot makes and keeps up to date</string>
+    <string name="home_widget_choose_bot_widget">Choose which widget to show.</string>
+    <string name="home_widget_bot_gone">The bot removed this widget. Tap to choose another.</string>
 </resources>

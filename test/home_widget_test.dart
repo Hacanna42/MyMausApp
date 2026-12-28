@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -56,6 +57,37 @@ class _IntermittentAvatarCache extends AvatarCache {
     Future<Uint8List> Function() fetch, {
     required bool persist,
   }) async => ++attempts == 1 ? null : recovered.future;
+}
+
+class _HomeWidgetsApi extends MausApi {
+  _HomeWidgetsApi(this.item) : super(Uri.parse('https://qa.example'));
+  final Json item;
+
+  @override
+  Future<Json> call(
+    String method,
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 20),
+  }) async => path == '/api/home-widgets'
+      ? {
+          'widgets': [item],
+        }
+      : throw const ApiError(404);
+}
+
+class _BotWidgetWorkspace extends Workspace {
+  _BotWidgetWorkspace(this.api) : super(cacheChats: false);
+
+  @override
+  final MausApi api;
+  final _pushed = StreamController<Json>.broadcast();
+
+  @override
+  Stream<Json> get frames => _pushed.stream;
+
+  void push(Json frame) => _pushed.add(frame);
 }
 
 void main() {
@@ -456,5 +488,87 @@ void main() {
         'chatMessageLimit': 2,
       },
     ]);
+  });
+
+  testWidgets('a bot widget is drawn for the launcher and follows the bot', (
+    tester,
+  ) async {
+    const channel = MethodChannel('mymaus/homeWidget');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final faces = <Map<Object?, Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'botWidget') faces.add(call.arguments as Map);
+      if (call.method != 'subscriptions') return null;
+      return [
+        {
+          'kind': 'bot',
+          'id': 7,
+          'origin': 'https://qa.example',
+          'widget': 'hwAbcdef',
+          'width': 320,
+          'height': 160,
+        },
+      ];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Json item(String text, int at) => {
+      'id': 'hwAbcdef',
+      'botId': 'agent',
+      'threadId': 'main',
+      'title': '오늘 일정',
+      'size': 'medium',
+      'updatedAt': at,
+      'root': {
+        'type': 'Card',
+        'id': 'r',
+        'title': '오늘 일정',
+        'children': [
+          {'type': 'Text', 'id': 't', 'value': text},
+        ],
+      },
+    };
+    final store = _BotWidgetWorkspace(_HomeWidgetsApi(item('회의 2개', 1)))
+      ..starting = false
+      ..connected = true
+      ..current = Connection(Uri.parse('https://qa.example'), 'QA', 'test')
+      ..bots = {
+        'agent': {'id': 'agent', 'name': 'Agent', 'threadId': 'main'},
+      };
+    final feed = HomeFeed(store);
+    final widget = HomeWidgetSync(store, feed)
+      ..configureAppearance({'surface': 1}, 'ko', ThemeData());
+    addTearDown(store.dispose);
+    addTearDown(feed.dispose);
+    addTearDown(widget.dispose);
+
+    Future<void> until(int count) => tester.runAsync(() async {
+      for (var i = 0; i < 100 && faces.length < count; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await until(1);
+    expect(faces.single['id'], 7);
+    expect(faces.single['title'], '오늘 일정');
+    expect(faces.single['target'], {
+      'origin': 'https://qa.example',
+      'bot': 'agent',
+      'thread': 'main',
+    });
+    final first = faces.single['picture']! as Uint8List;
+    await tester.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(first);
+      final image = (await codec.getNextFrame()).image;
+      expect((image.width, image.height), (800, 400));
+    });
+
+    store.push({'kind': 'home-widget', 'widget': item('회의 없음', 2)});
+    await until(2);
+    expect(faces.last['picture'], isNot(first));
+
+    store.push({'kind': 'home-widget.deleted', 'id': 'hwAbcdef'});
+    await until(3);
+    expect(faces.last, {'id': 7, 'picture': null});
+    await tester.pump(const Duration(seconds: 1));
   });
 }
