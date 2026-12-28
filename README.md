@@ -49,7 +49,7 @@ Unlike the official app, MyMausApp doesn't list every search, file read and shel
 Agents that need you are marked **Your turn** on the home screen. The **Updates** sheet gathers every approval, question and sign-in across all your agents, with chats to review below them. Inside a chat, a small chip says how many *other* chats are waiting. Open one from either place and the app scrolls to the card that needs you and highlights it.
 
 ### Cards you answer with a tap
-- **Approvals** show what the agent wants to run, with Allow and Deny. Your answer stays on the card together with the device it came from, so later you can see what was approved, and from where.
+- **Approvals** show what the agent wants to run, with Allow and Deny, or a longer allow for the session or that exact command. Your answer stays on the card together with the device it came from, so later you can see what was approved, and from where.
 - **Questions** turn the agent's choices into buttons, and you can still type your own answer.
 
 ### Sign-ins without sharing a password
@@ -100,8 +100,8 @@ On a folded phone or the cover screen, you get one chat at a time. Unfold it and
 - **Chats:** agents, groups and threads, streaming replies, Markdown, swipe-to-reply, link previews, photos and files with in-app previews, and sharing into an agent from other apps.
 - **Cards:** approvals, questions, sign-ins with the agent's live browser, secure credentials, computer and VM screens, app and widget cards.
 - **Voice:** dictation in Korean and English, push-to-talk, live calls with an agent, and read-aloud with your computer's voices.
-- **Your agents on the go:** routines with a calendar, activity, apps, memory, profile and instructions, appearance.
-- **Staying in touch:** device notifications you can answer inline while connected, an Android home-screen widget, and an encrypted offline copy of recently opened chats.
+- **Your agents on the go:** routines with a calendar, webhooks, activity, apps, memory, profile, instructions and approval level, appearance, AI usage, and a pause switch for one agent or all of them.
+- **Staying in touch:** device notifications you can answer inline while connected, a history of past alerts, Android home-screen widgets (including the ones your agents make), and an encrypted offline copy of recently opened chats.
 - **Looks:** skins, a split layout for tablets and foldables, English and Korean.
 
 MyMausApp doesn't include the paid MausBot Cloud (My Cloud) integration. It connects to the OpenMausBot server you run yourself.

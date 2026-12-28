@@ -213,8 +213,8 @@ Future<bool> confirm(
   return result == true;
 }
 
-/// Explains a setting the computer keeps for itself: OpenMausBot lets a
-/// paired phone change only how a bot looks, so [what] is changed there.
+/// Explains a setting an older computer keeps for itself: it lets a paired
+/// phone change only how a bot looks, so [what] is changed there.
 Future<void> showComputerOnly(
   BuildContext context,
   String what,
