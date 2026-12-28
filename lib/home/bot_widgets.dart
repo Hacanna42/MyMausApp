@@ -368,6 +368,36 @@ class BotWidgetsPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (field(item, 'title') case final title?)
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    Text(
+                      _chatOf(store, item).title,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: tr('위젯 삭제', 'Delete widget'),
+                onPressed: page.working
+                    ? null
+                    : () => _remove(context, page, item),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: Container(
@@ -384,34 +414,14 @@ class BotWidgetsPage extends StatelessWidget {
               ),
             ),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  [
-                    ?field(item, 'title'),
-                    _chatOf(store, item).title,
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                tooltip: tr('위젯 삭제', 'Delete widget'),
-                onPressed: page.working
-                    ? null
-                    : () => _remove(context, page, item),
-                icon: const Icon(Icons.delete_outline),
-              ),
-              FilledButton.tonal(
-                onPressed: () => _use(context, item),
-                child: Text(
-                  id == null
-                      ? tr('홈 화면에 추가', 'Add to home')
-                      : tr('이 위젯 쓰기', 'Use this one'),
-                ),
-              ),
-            ],
+          const SizedBox(height: 8),
+          FilledButton.tonal(
+            onPressed: page.working ? null : () => _use(context, item),
+            child: Text(
+              id == null
+                  ? tr('홈 화면에 추가', 'Add to home')
+                  : tr('이 위젯 쓰기', 'Use this one'),
+            ),
           ),
         ],
       ),

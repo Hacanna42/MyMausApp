@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mymausbot/computer_abilities.dart';
+import 'package:mymausbot/features/computer_page.dart';
 import 'package:mymausbot/features/notification_history.dart';
 import 'package:mymausbot/features/pause_bots.dart';
 import 'package:mymausbot/features/plan_usage.dart';
 import 'package:mymausbot/protocol.dart';
+import 'package:mymausbot/settings/app_settings.dart';
+import 'package:mymausbot/settings/settings_page.dart';
 import 'package:mymausbot/workspace.dart';
 
 class _Api extends MausApi {
@@ -43,6 +49,56 @@ Future<void> _show(WidgetTester tester, _Store store, Widget page) async {
 }
 
 void main() {
+  testWidgets('the notification tab opens this computer’s history', (
+    tester,
+  ) async {
+    final settings = AppSettings();
+    final store = _Store(_Api((_, _, _) => {'notifications': <Json>[]}))
+      ..abilities = ComputerAbilities.read({'notices': 1});
+    addTearDown(store.dispose);
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      AppSettingsScope(
+        settings: settings,
+        child: MaterialApp(home: SettingsPage(store: store)),
+      ),
+    );
+    await tester.tap(find.text('알림'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('알림 기록'));
+    await tester.pumpAndSettle();
+    expect(find.text('아직 알림이 없어요.'), findsOneWidget);
+  });
+
+  testWidgets('a late refresh cannot undo a change on screen', (tester) async {
+    final store = _Store(_Api((_, _, _) => {}));
+    final slow = Completer<String>();
+    var first = true;
+    await _show(
+      tester,
+      store,
+      ComputerPage<String>(
+        store: store,
+        title: 'QA',
+        load: (_) async {
+          if (!first) return slow.future;
+          first = false;
+          return 'old';
+        },
+        builder: (_, value, _) => [Text(value)],
+      ),
+    );
+    final state = tester.state<ComputerPageState<String>>(
+      find.byType(ComputerPage<String>),
+    );
+    final refresh = state.reload();
+    await state.change((_) async => 'new');
+    slow.complete('old');
+    await refresh;
+    await tester.pumpAndSettle();
+    expect(find.text('new'), findsOneWidget);
+  });
+
   testWidgets('usage shows what is left of each plan', (tester) async {
     final store = _Store(
       _Api(
@@ -100,6 +156,7 @@ void main() {
     await tester.tap(find.text('개발'));
     await tester.pumpAndSettle();
     expect(store.api.sent.last.$2, {'kind': 'bot', 'id': 'b', 'paused': true});
+    expect(find.byType(SnackBar), findsNothing);
     await tester.tap(find.text('개발'));
     await tester.pumpAndSettle();
     expect(store.api.sent.last.$2, {'kind': 'bot', 'id': 'b', 'paused': false});
@@ -121,6 +178,28 @@ void main() {
     );
     expect(switches.map((tile) => tile.value), [true, true, true]);
     expect(switches.skip(1).every((tile) => tile.onChanged == null), isTrue);
+  });
+
+  testWidgets('a department pause locks even bots paused individually', (
+    tester,
+  ) async {
+    final store = _Store(
+      _Api(
+        (_, _, _) => {
+          'bots': ['a'],
+          'heldBots': ['a'],
+          'departments': ['Sales'],
+        },
+      ),
+    );
+    store.bots['a']!['section'] = 'Sales';
+    await _show(tester, store, PauseBotsPage(store: store));
+    expect(find.text('부서 전체가 멈춰 있어요'), findsOneWidget);
+    final tile = tester.widget<SwitchListTile>(
+      find.widgetWithText(SwitchListTile, '비서'),
+    );
+    expect(tile.onChanged, isNull);
+    expect(tile.value, isTrue);
   });
 
   testWidgets('history lists the newest alert first and marks them read', (

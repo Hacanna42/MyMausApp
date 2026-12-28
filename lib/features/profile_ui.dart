@@ -128,14 +128,13 @@ class FormSection extends StatelessWidget {
         children: [
           if (title != null || trailing != null)
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              padding: const EdgeInsets.only(left: 12, bottom: 8),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       title ?? '',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
@@ -146,20 +145,29 @@ class FormSection extends StatelessWidget {
             ),
           SurfacePanel(
             child: ListTileTheme(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              minLeadingWidth: 22,
-              horizontalTitleGap: 12,
-              iconColor: scheme.onSurface,
+              data: ListTileTheme.of(context).copyWith(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                minLeadingWidth: 22,
+                horizontalTitleGap: 12,
+                iconColor: scheme.onSurface,
+                titleTextStyle: theme.textTheme.bodyLarge,
+                subtitleTextStyle: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (index, row) in children.indexed) ...[
                     if (index > 0 &&
-                        row is ListTile &&
-                        children[index - 1] is ListTile)
+                        (row is ListTile && children[index - 1] is ListTile ||
+                            row is SwitchListTile &&
+                                children[index - 1] is SwitchListTile))
                       Divider(
                         height: 1,
-                        indent: row.leading == null ? 16 : 50,
+                        indent: row is ListTile && row.leading == null
+                            ? 16
+                            : 52,
                         endIndent: 16,
                         color: scheme.onSurface.withValues(alpha: .12),
                       ),
@@ -171,7 +179,7 @@ class FormSection extends StatelessWidget {
           ),
           if (footer != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Text(
                 footer!,
                 style: quiet.copyWith(color: scheme.onSurfaceVariant),
@@ -198,7 +206,11 @@ class NoteLine extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 19, color: moss),
+          Icon(
+            icon,
+            size: 19,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           const SizedBox(width: 12),
         ],
         Expanded(child: Text(text, style: const TextStyle(height: 1.4))),
@@ -228,7 +240,7 @@ class StateMessage extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 40, color: moss),
+        Icon(icon, size: 40, color: Theme.of(context).colorScheme.primary),
         const SizedBox(height: 14),
         Text(
           text,

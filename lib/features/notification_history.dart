@@ -44,13 +44,11 @@ class NotificationHistoryPage extends StatelessWidget {
     final thread = field(entry, 'threadId');
     final group = field(entry, 'groupId');
     final owner = group ?? field(entry, 'botId');
-    if (entry['read'] != true) {
+    final id = field(entry, 'id');
+    if (id != null && entry['read'] != true) {
       unawaited(
         page.change((api) async {
-          await api.call(
-            'POST',
-            '/api/notifications/${routeId(field(entry, 'id')!)}/read',
-          );
+          await api.call('POST', '/api/notifications/${routeId(id)}/read');
           return [
             for (final row in page.value ?? const <Json>[])
               row['id'] == entry['id'] ? {...row, 'read': true} : row,
@@ -84,21 +82,6 @@ class NotificationHistoryPage extends StatelessWidget {
     store: store,
     title: tr('알림 기록', 'Notification history'),
     load: _load,
-    actions: (rows, page) => [
-      if (rows.any((row) => row['read'] != true))
-        TextButton(
-          onPressed: page.working
-              ? null
-              : () => page.change((api) async {
-                  await api.call('POST', '/api/notifications/read-all');
-                  return [
-                    for (final row in page.value ?? const <Json>[])
-                      {...row, 'read': true},
-                  ];
-                }),
-          child: Text(tr('모두 읽음', 'Mark all read')),
-        ),
-    ],
     builder: (context, rows, page) {
       if (rows.isEmpty) {
         return [
@@ -114,10 +97,27 @@ class NotificationHistoryPage extends StatelessWidget {
         final at = stampOf(row['at']);
         (days[at == null ? '' : dayHeading(at, now)] ??= []).add(row);
       }
+      final unread = rows.any((entry) => entry['read'] != true);
       return [
         for (final MapEntry(key: day, value: entries) in days.entries)
           FormSection(
             title: day,
+            trailing: unread && day == days.keys.first
+                ? TextButton(
+                    onPressed: page.working
+                        ? null
+                        : () => page.change((api) async {
+                            await api.call(
+                              'POST',
+                              '/api/notifications/read-all',
+                            );
+                            return [
+                              for (final row in rows) {...row, 'read': true},
+                            ];
+                          }),
+                    child: Text(tr('모두 읽음', 'Mark all read')),
+                  )
+                : null,
             children: [
               for (final entry in entries) _tile(context, page, entry),
             ],
@@ -135,21 +135,32 @@ class NotificationHistoryPage extends StatelessWidget {
     final at = stampOf(entry['at']);
     final body = field(entry, 'body')?.trim() ?? '';
     final scheme = Theme.of(context).colorScheme;
+    final title =
+        field(entry, 'botName') ?? field(entry, 'title') ?? tr('알림', 'Alert');
+    final detail = body.isEmpty ? field(entry, 'title') ?? '' : body;
     return ListTile(
       leading: Icon(
         _icon(field(entry, 'kind')),
         color: unread ? scheme.primary : scheme.onSurfaceVariant,
       ),
-      title: Text(
-        field(entry, 'botName') ?? field(entry, 'title') ?? tr('알림', 'Alert'),
-        style: TextStyle(fontWeight: unread ? FontWeight.w800 : null),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(fontWeight: unread ? FontWeight.w700 : null),
+            ),
+          ),
+          if (at != null)
+            Text(
+              clock(at),
+              style: quiet.copyWith(color: scheme.onSurfaceVariant),
+            ),
+        ],
       ),
-      subtitle: Text(
-        body.isEmpty ? field(entry, 'title') ?? '' : body,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: at == null ? null : Text(clock(at), style: quiet),
+      subtitle: detail.isEmpty || detail == title
+          ? null
+          : Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis),
       onTap: () => _open(context, page, entry),
     );
   }

@@ -17,7 +17,6 @@ class ComputerPage<T> extends StatefulWidget {
     required this.title,
     required this.load,
     required this.builder,
-    this.actions,
   });
   final Workspace store;
   final String title;
@@ -28,7 +27,6 @@ class ComputerPage<T> extends StatefulWidget {
     ComputerPageState<T> page,
   )
   builder;
-  final List<Widget> Function(T value, ComputerPageState<T> page)? actions;
 
   @override
   State<ComputerPage<T>> createState() => ComputerPageState<T>();
@@ -39,6 +37,7 @@ class ComputerPageState<T> extends State<ComputerPage<T>> {
   T? value;
   Object? _failure;
   bool working = false;
+  int _revision = 0;
 
   @override
   void initState() {
@@ -47,34 +46,49 @@ class ComputerPageState<T> extends State<ComputerPage<T>> {
   }
 
   Future<void> reload() async {
+    if (working) return;
+    final revision = ++_revision;
     final api = _api;
     try {
       if (api == null) throw const ApiError(401);
       final next = await widget.load(api);
-      if (mounted) {
+      if (mounted && revision == _revision) {
         setState(() {
           value = next;
           _failure = null;
         });
       }
     } catch (failure) {
-      if (mounted) setState(() => _failure = failure);
+      if (!mounted || revision != _revision) return;
+      if (value != null) {
+        notice(context, featureFailure(failure));
+      } else {
+        setState(() => _failure = failure);
+      }
     }
   }
 
   /// Runs one change and shows what the computer answered with.
   Future<bool> change(Future<T> Function(MausApi api) action) async {
     final api = _api;
-    if (working || api == null || !identical(api, widget.store.api)) {
+    if (!mounted ||
+        working ||
+        api == null ||
+        !identical(api, widget.store.api)) {
       return false;
     }
+    // A pull-to-refresh started before this write may still be in flight.
+    _revision++;
     setState(() => working = true);
     try {
       final next = await action(api);
-      if (mounted) setState(() => value = next);
+      if (!mounted || !identical(api, widget.store.api)) return false;
+      setState(() => value = next);
       return true;
     } catch (failure) {
-      if (mounted) notice(context, featureFailure(failure));
+      if (mounted && identical(api, widget.store.api)) {
+        notice(context, featureFailure(failure));
+      }
       return false;
     } finally {
       if (mounted) setState(() => working = false);
@@ -87,10 +101,19 @@ class ComputerPageState<T> extends State<ComputerPage<T>> {
     builder: (context, _) {
       final moved = !identical(_api, widget.store.api);
       final shown = moved ? null : value;
+      final background = softSurface(context, strength: .042);
       return Scaffold(
+        backgroundColor: background,
         appBar: AppBar(
-          title: Text(widget.title),
-          actions: shown == null ? null : widget.actions?.call(shown, this),
+          backgroundColor: background,
+          toolbarHeight: MediaQuery.textScalerOf(context).scale(22) > 23
+              ? 84
+              : kToolbarHeight,
+          title: Text(
+            widget.title,
+            maxLines: 2,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
         ),
         body: SafeArea(
           top: false,
@@ -98,11 +121,13 @@ class ComputerPageState<T> extends State<ComputerPage<T>> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
               child: moved
-                  ? StateMessage(
-                      icon: Icons.link_off,
-                      text: tr(
-                        '연결된 컴퓨터가 바뀌었어요. 화면을 다시 열어 주세요.',
-                        'You switched computers. Open this page again.',
+                  ? SingleChildScrollView(
+                      child: StateMessage(
+                        icon: Icons.link_off,
+                        text: tr(
+                          '연결된 컴퓨터가 바뀌었어요. 화면을 다시 열어 주세요.',
+                          'You switched computers. Open this page again.',
+                        ),
                       ),
                     )
                   : shown != null
@@ -110,16 +135,18 @@ class ComputerPageState<T> extends State<ComputerPage<T>> {
                       onRefresh: reload,
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
                         children: widget.builder(context, shown, this),
                       ),
                     )
                   : _failure != null
-                  ? StateMessage(
-                      icon: Icons.cloud_off_outlined,
-                      text: featureFailure(_failure!),
-                      action: tr('다시 시도', 'Retry'),
-                      onAction: reload,
+                  ? SingleChildScrollView(
+                      child: StateMessage(
+                        icon: Icons.cloud_off_outlined,
+                        text: featureFailure(_failure!),
+                        action: tr('다시 시도', 'Retry'),
+                        onAction: reload,
+                      ),
                     )
                   : const Center(child: CircularProgressIndicator()),
             ),

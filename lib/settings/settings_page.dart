@@ -28,7 +28,7 @@ import 'link_diagnostics_page.dart';
 import 'pairing_diagnostics_page.dart';
 import 'skin_picker.dart';
 
-const appVersion = '1.4.0';
+const fallbackVersion = '1.5.0';
 
 /// Who made MyMausApp; the About row opens it.
 const authorPage = 'https://github.com/hacanna42';
@@ -284,6 +284,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   List<Widget> _sections(BuildContext context, AppSettings settings) {
+    final appVersion =
+        AppUpdates.maybeOf(context)?.installedVersion ?? fallbackVersion;
     final saved = store.connections
         .where((connection) => !identical(connection, store.current))
         .toList();
@@ -414,6 +416,20 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
       ],
+      if (_section == _SettingsSection.notifications &&
+          store.abilities.has('notices'))
+        _SettingsGroup(
+          tr('연결된 컴퓨터', 'Connected computer'),
+          children: [
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: Text(tr('알림 기록', 'Notification history')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  _push(context, NotificationHistoryPage(store: store)),
+            ),
+          ],
+        ),
       if (_section == _SettingsSection.notifications)
         _SettingsNote(
           icon: Icons.info_outline_rounded,
@@ -539,14 +555,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: Text(tr('AI 사용량', 'AI usage')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _push(context, PlanUsagePage(store: store)),
-              ),
-            if (store.abilities.has('notices'))
-              ListTile(
-                leading: const Icon(Icons.history),
-                title: Text(tr('알림 기록', 'Notification history')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    _push(context, NotificationHistoryPage(store: store)),
               ),
             if (store.abilities.has('pause'))
               ListTile(

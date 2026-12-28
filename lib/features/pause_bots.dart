@@ -16,7 +16,6 @@ class PauseBotsPage extends StatelessWidget {
     BuildContext context,
     ComputerPageState<Json> page,
     Json target,
-    String name,
     bool paused,
   ) async {
     if (paused && target['kind'] == 'all') {
@@ -32,22 +31,9 @@ class PauseBotsPage extends StatelessWidget {
       );
       if (!sure) return;
     }
-    final done = await page.change(
+    await page.change(
       (api) =>
           api.call('POST', '/api/paused', body: {...target, 'paused': paused}),
-    );
-    if (!done || !context.mounted) return;
-    final stopped = page.value?['stopped'];
-    notice(
-      context,
-      !paused
-          ? tr('$name 다시 시작했어요.', 'Resumed $name.')
-          : stopped is num && stopped > 0
-          ? tr(
-              '$name 멈췄어요. 하던 일 ${stopped.toInt()}개도 멈췄어요.',
-              'Paused $name and stopped ${stopped.toInt()} running.',
-            )
-          : tr('$name 멈췄어요.', 'Paused $name.'),
     );
   }
 
@@ -60,6 +46,11 @@ class PauseBotsPage extends StatelessWidget {
       final all = state['all'] == true;
       final own = strings(state['bots']).toSet();
       final held = strings(state['heldBots']).toSet();
+      final stopped = state['stopped'];
+      final departments = strings(state['departments']).toSet();
+      bool heldByDepartment(Json bot, String id) =>
+          departments.contains(bot['section']) ||
+          !own.contains(id) && held.contains(id);
       return [
         FormSection(
           footer: tr(
@@ -73,14 +64,18 @@ class PauseBotsPage extends StatelessWidget {
               value: all,
               onChanged: page.working
                   ? null
-                  : (on) => _set(
-                      context,
-                      page,
-                      {'kind': 'all'},
-                      tr('모든 봇을', 'every bot'),
-                      on,
-                    ),
+                  : (on) => _set(context, page, {'kind': 'all'}, on),
             ),
+            if (stopped is num && stopped > 0)
+              NoteLine(
+                tr(
+                  '진행 중인 작업 ${stopped.toInt()}개를 멈췄어요.',
+                  stopped == 1
+                      ? 'Stopped one running task.'
+                      : 'Stopped ${stopped.toInt()} running tasks.',
+                ),
+                icon: Icons.info_outline,
+              ),
           ],
         ),
         FormSection(
@@ -91,26 +86,17 @@ class PauseBotsPage extends StatelessWidget {
                 SwitchListTile(
                   secondary: BotAvatar(store: store, bot: bot, size: 32),
                   title: Text(field(bot, 'name') ?? tr('봇', 'Bot')),
-                  subtitle: !own.contains(id) && held.contains(id) && !all
+                  subtitle: !all && heldByDepartment(bot, id)
                       ? Text(
                           tr('부서 전체가 멈춰 있어요', 'Its whole department is paused'),
                         )
                       : null,
                   value: held.contains(id),
                   // One held with all or its department resumes with them.
-                  onChanged:
-                      page.working || held.contains(id) && !own.contains(id)
+                  onChanged: page.working || all || heldByDepartment(bot, id)
                       ? null
-                      : (on) => _set(
-                          context,
-                          page,
-                          {'kind': 'bot', 'id': id},
-                          tr(
-                            '${field(bot, 'name') ?? '봇'}:',
-                            field(bot, 'name') ?? 'the bot',
-                          ),
-                          on,
-                        ),
+                      : (on) =>
+                            _set(context, page, {'kind': 'bot', 'id': id}, on),
                 ),
           ],
         ),
