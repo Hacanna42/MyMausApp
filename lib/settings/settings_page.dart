@@ -7,6 +7,9 @@ import '../app_language.dart';
 import '../chat/cards_kit.dart' show openLink;
 import '../features/apps.dart';
 import '../features/memory.dart';
+import '../features/notification_history.dart';
+import '../features/pause_bots.dart';
+import '../features/plan_usage.dart';
 import '../features/routines.dart';
 import '../home/home_kit.dart';
 import '../home/home_widget.dart';
@@ -529,6 +532,29 @@ class _SettingsPageState extends State<SettingsPage> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _push(context, ConnectedAppsPage(store: store)),
             ),
+            // Newer computers only; an older one has nothing to show here.
+            if (store.abilities.has('planUsage'))
+              ListTile(
+                leading: const Icon(Icons.data_usage),
+                title: Text(tr('AI 사용량', 'AI usage')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _push(context, PlanUsagePage(store: store)),
+              ),
+            if (store.abilities.has('notices'))
+              ListTile(
+                leading: const Icon(Icons.history),
+                title: Text(tr('알림 기록', 'Notification history')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    _push(context, NotificationHistoryPage(store: store)),
+              ),
+            if (store.abilities.has('pause'))
+              ListTile(
+                leading: const Icon(Icons.pause_circle_outline),
+                title: Text(tr('봇 일시정지', 'Pause bots')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _push(context, PauseBotsPage(store: store)),
+              ),
           ],
         ),
       if (_section == _SettingsSection.display)
