@@ -1031,7 +1031,9 @@ class _AppliedChangeState extends State<AppliedChange> with CardAction {
                       style: quiet,
                     ),
                   ),
-                  if (canUndoApplied(card) && widget.store.connected)
+                  if (canUndoApplied(card) &&
+                      widget.store.connected &&
+                      widget.store.abilities.undo)
                     TextButton(
                       onPressed: sending ? null : _undo,
                       style: TextButton.styleFrom(

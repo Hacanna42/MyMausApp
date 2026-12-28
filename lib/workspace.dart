@@ -12,6 +12,7 @@ import 'chat/draft.dart';
 import 'chat/narration.dart' show Narration;
 import 'chat/transcript.dart';
 import 'chat/transfer.dart';
+import 'computer_abilities.dart';
 import 'connection/encrypted_session.dart'
     show EncryptedIdentityError, EncryptedPairingRemoved;
 import 'connection/pairing_diagnostics.dart';
@@ -148,6 +149,9 @@ class Workspace extends ChangeNotifier {
 
   /// Engines on the computer (GET /api/instances), loaded on demand.
   List<Json>? instances;
+
+  /// What this phone may change on the computer.
+  ComputerAbilities abilities = ComputerAbilities.none;
   final _frames = StreamController<Json>.broadcast();
 
   /// Every live event from the computer, for feature screens that keep their
@@ -448,6 +452,7 @@ class Workspace extends ChangeNotifier {
     reasoning.clear();
     queued = {};
     instances = null;
+    abilities = ComputerAbilities.none;
     connected = false;
     _lastConnectedAt = null;
     error = null;
@@ -601,6 +606,7 @@ class Workspace extends ChangeNotifier {
             if (!connected) {
               _lastConnectedAt = DateTime.now();
               _markConnected(current);
+              unawaited(_loadAbilities(api));
             }
             connected = true;
             error = null;
@@ -685,6 +691,23 @@ class Workspace extends ChangeNotifier {
     }
   }
 
+  /// The computer may have been updated since, so every new link asks again.
+  Future<void> _loadAbilities(MausApi api) async {
+    ComputerAbilities found;
+    try {
+      final result = await api.call('GET', '/api/companion/endpoints');
+      found = ComputerAbilities.read(object(result['capabilities']));
+    } on ApiError catch (failure) {
+      if (failure.status != 404) return;
+      found = ComputerAbilities.server;
+    } catch (_) {
+      return;
+    }
+    if (!_isCurrent(api)) return;
+    abilities = found;
+    _changed();
+  }
+
   Future<void> refresh() async {
     final api = _api;
     if (api != null) await _refresh(api);
@@ -714,6 +737,10 @@ class Workspace extends ChangeNotifier {
   void _apply(Json frame) {
     final kind = frame['kind'];
     switch (kind) {
+      case 'companion.endpoints':
+        if (object(frame['capabilities']) case final listed?) {
+          abilities = ComputerAbilities.read(listed);
+        }
       case 'bot':
         final bot = object(frame['bot']);
         _replace(bots, bot);

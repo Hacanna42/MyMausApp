@@ -11,6 +11,7 @@ import 'package:mymausbot/chat/cards_approval.dart';
 import 'package:mymausbot/chat/cards_question.dart';
 import 'package:mymausbot/chat/cards_receipts.dart';
 import 'package:mymausbot/chat/cards_requests.dart';
+import 'package:mymausbot/computer_abilities.dart';
 import 'package:mymausbot/connection/noise.dart';
 import 'package:mymausbot/home/roster.dart';
 import 'package:mymausbot/protocol.dart';
@@ -165,6 +166,7 @@ class _UndoApi extends MausApi {
 class _UndoWorkspace extends Workspace {
   _UndoWorkspace([ApiError? failure]) : api = _UndoApi(failure) {
     connected = true;
+    abilities = ComputerAbilities.server;
   }
 
   @override
@@ -1459,6 +1461,21 @@ void main() {
       expect(find.text('출처: 대화를 마친 뒤 자동 검토'), findsOneWidget);
       expect(find.text('제안'), findsNothing);
       expect(find.textContaining('허용했어요'), findsNothing);
+    });
+
+    testWidgets('undo stays away where the phone gateway refuses it', (
+      tester,
+    ) async {
+      final store = _UndoWorkspace()
+        ..abilities = ComputerAbilities.read({'botSettings': 1});
+      addTearDown(store.dispose);
+      await pumpCard(
+        tester,
+        options(appliedSkill('trip-notes', action: 'create')),
+        store: store,
+      );
+      expect(find.text('새 스킬을 익혔어요 · trip-notes'), findsOneWidget);
+      expect(find.text('되돌리기'), findsNothing);
     });
 
     testWidgets('undo asks the computer and reloads the chat', (tester) async {
