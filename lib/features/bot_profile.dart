@@ -1233,13 +1233,21 @@ class _BotProfilePageState extends State<BotProfilePage> {
       children: [
         ListTile(
           enabled: !settingUp,
-          leading: const Icon(Icons.verified_user_outlined, color: moss),
+          leading: const Icon(Icons.verified_user_outlined),
           title: Text(tr('승인', 'Approval')),
-          subtitle: Text(approvalDetail(mode)),
-          trailing: Text(
-            approvalLabel(mode),
-            style: const TextStyle(fontWeight: FontWeight.w700),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                approvalLabel(mode),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(approvalDetail(mode)),
+            ],
           ),
+          trailing: _can('approvalMode') && mode != 'custom'
+              ? const Icon(Icons.expand_more)
+              : null,
           // Custom holds rules written on the computer, which only it may
           // put on or take off.
           onTap: _can('approvalMode') && mode != 'custom'
@@ -1247,17 +1255,22 @@ class _BotProfilePageState extends State<BotProfilePage> {
               : null,
         ),
         ListTile(
-          leading: const Icon(Icons.computer_outlined, color: moss),
+          leading: const Icon(Icons.computer_outlined),
           title: Text(tr('일하는 곳', 'Where it works')),
-          subtitle: Text(placeLine(place, botName, backend: backend)),
-          trailing: Text(
-            placeLabel(place, backend: backend),
-            style: const TextStyle(fontWeight: FontWeight.w700),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                placeLabel(place, backend: backend),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(placeLine(place, botName, backend: backend)),
+            ],
           ),
         ),
         ListTile(
           enabled: !settingUp,
-          leading: const Icon(Icons.folder_outlined, color: moss),
+          leading: const Icon(Icons.folder_outlined),
           title: Text(tr('작업 폴더', 'Work folder')),
           subtitle: Text(
             folder == null

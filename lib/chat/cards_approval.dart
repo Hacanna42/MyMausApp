@@ -668,7 +668,20 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
               for (final scope in scopes)
                 ListTile(
                   title: Text(allowScopeLabel(scope)),
-                  subtitle: Text(allowScopeHint(scope, card)),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (scope == AllowScope.command)
+                        Text(
+                          words(object(card['commandAllowlist']), 'command')!,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            color: Theme.of(sheet).colorScheme.onSurface,
+                          ),
+                        ),
+                      Text(allowScopeHint(scope, card)),
+                    ],
+                  ),
                   onTap: () => Navigator.pop(sheet, scope),
                 ),
               const SizedBox(height: 8),
@@ -810,7 +823,9 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
       request: true,
       icon: icon,
       label: label,
-      tone: pending || intro ? moss : theme.colorScheme.outline,
+      tone: pending || intro
+          ? theme.colorScheme.primary
+          : theme.colorScheme.outline,
       trailing: position == null || !pending
           ? null
           : Text(

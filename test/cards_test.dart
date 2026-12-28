@@ -632,6 +632,13 @@ void main() {
       ]) {
         await tester.tap(find.text('다음부터 묻지 않기'));
         await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('git status'),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         final (behavior, more) = store.answers.removeLast();
