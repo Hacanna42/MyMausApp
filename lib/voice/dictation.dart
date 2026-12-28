@@ -55,25 +55,11 @@ class DictationText {
     return '$typed $spoken';
   }
 
-  /// Merges a new partial into the accumulated transcript. Revisions of the
-  /// same segment replace it; a fresh segment after a pause is appended.
+  /// Each speech_to_text result is a snapshot of the current listen. Even
+  /// the first word can change. Earlier listens belong to the frozen draft.
   static String updateTranscript(String current, String next) {
-    final now = current.trim();
     final incoming = next.trim();
-    if (incoming.isEmpty) return now;
-    if (now.isEmpty) return incoming;
-    if (incoming.startsWith(now)) return incoming;
-    if (now.startsWith(incoming)) return now;
-    final a = now.split(' ').where((w) => w.isNotEmpty).toList();
-    final b = incoming.split(' ').where((w) => w.isNotEmpty).toList();
-    var common = 0;
-    while (common < a.length &&
-        common < b.length &&
-        a[common].toLowerCase() == b[common].toLowerCase()) {
-      common++;
-    }
-    if (common >= 2 && common * 2 >= a.length) return incoming;
-    return draft(now, incoming);
+    return incoming.isEmpty ? current.trim() : incoming;
   }
 
   /// Maps a speech_to_text error code to copy, or null when the session

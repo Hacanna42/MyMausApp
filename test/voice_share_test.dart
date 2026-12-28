@@ -105,10 +105,10 @@ void main() {
       expect(DictationText.draft('메모:', '내일 회의'), '메모: 내일 회의');
     });
 
-    test('updateTranscript revises partials and appends new segments', () {
+    test('a correction can shorten or replace the whole hypothesis', () {
       expect(DictationText.updateTranscript('', '안녕'), '안녕');
       expect(DictationText.updateTranscript('안녕', '안녕하세요'), '안녕하세요');
-      expect(DictationText.updateTranscript('안녕하세요', '안녕'), '안녕하세요');
+      expect(DictationText.updateTranscript('안녕하세요', '안녕'), '안녕');
       expect(
         DictationText.updateTranscript('turn on the', 'turn on the lights'),
         'turn on the lights',
@@ -119,9 +119,19 @@ void main() {
       );
       expect(
         DictationText.updateTranscript('first part', 'second part'),
-        'first part second part',
+        'second part',
       );
       expect(DictationText.updateTranscript('same', '  '), 'same');
+    });
+
+    test('repeated partials after a spacing change stay in one draft', () {
+      var transcript = '다음주';
+      for (final words in ['다음 주', '다음 주 일정', '다음 주 일정 알려 줘']) {
+        for (var i = 0; i < 20; i++) {
+          transcript = DictationText.updateTranscript(transcript, words);
+          expect(transcript, words);
+        }
+      }
     });
 
     test('quiet errors end silently, others explain', () {

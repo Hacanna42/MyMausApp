@@ -615,6 +615,73 @@ void main() {
     expect(store.draftFor(chat).text, '두 번째 컴퓨터');
   });
 
+  testWidgets('dictation sends only the latest revision of each listen', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const speech = MethodChannel('plugin.csdcorp.com/speech_to_text');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(speech, (_) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(speech, null));
+
+    Future<void> event(String method, String data) async {
+      final call = const StandardMethodCodec().encodeMethodCall(
+        MethodCall(method, data),
+      );
+      await messenger.handlePlatformMessage(speech.name, call, (_) {});
+      await tester.pump();
+    }
+
+    Future<void> start() async {
+      await tester.tap(find.byTooltip('받아쓰기 시작'));
+      await tester.pump();
+      await tester.pump();
+      await event('notifyStatus', 'listening');
+    }
+
+    Future<void> recognize(String words, {bool isFinal = false}) => event(
+      'textRecognition',
+      jsonEncode({
+        'alternates': [
+          {'recognizedWords': words, 'confidence': 1.0},
+        ],
+        'resultType': isFinal ? 2 : 0,
+      }),
+    );
+
+    const chat = Conversation('qa', 'thread', 'QA', room: false);
+    final store = _ComposerWorkspace()..connected = true;
+    addTearDown(store.dispose);
+    final draft = store.draftFor(chat)..text = '메모';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Composer(store: store, chat: chat),
+        ),
+      ),
+    );
+
+    await start();
+    for (final words in ['내일은', '내일', '내일', '내일 회의', '내일 회의', '내일 회의 준비']) {
+      await recognize(words);
+    }
+    expect(draft.text, '메모 내일 회의 준비');
+    await recognize('내일 회의', isFinal: true);
+    expect(draft.text, '메모 내일 회의');
+
+    // A new mic press appends to the draft. Repeated spoken words are valid.
+    await start();
+    await recognize('꼭 꼭');
+    await recognize('꼭 꼭 알려 줘', isFinal: true);
+    await tester.tap(find.byTooltip('보내기'));
+    await tester.pump();
+    expect(store.outgoing?.text, '메모 내일 회의 꼭 꼭 알려 줘');
+    store.receipt.complete((queued: false, queueId: null, steered: false));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('small composer keeps queue and stop usable while typing', (
     tester,
   ) async {

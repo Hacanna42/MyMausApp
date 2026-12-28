@@ -507,6 +507,8 @@ void main() {
     expect(store.sent, isEmpty);
 
     final secondHold = await holdToSpeak();
+    await recognize('오늘', isFinal: false);
+    await recognize('보낼', isFinal: false);
     await recognize('보낼', isFinal: false);
     await secondHold.up();
     await tester.pump();

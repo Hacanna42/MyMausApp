@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix dictation and push-to-talk repeating earlier words when the recognizer revises the start of a sentence.
+
 ## 1.5.0
 
 - Manage agent approvals, roles, work folders, skills and main threads from a supported computer's paired phone. Review the exact command before remembering an approval.

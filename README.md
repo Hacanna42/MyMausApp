@@ -99,7 +99,7 @@ On a folded phone or the cover screen, you get one chat at a time. Unfold it and
 - **Pairing:** computer address and code, a QR code (camera or a saved photo) or a pairing link. Works on your private network or through the MausBot Relay with end-to-end encryption. Save several computers and switch between them.
 - **Chats:** agents, groups and threads, streaming replies, Markdown, swipe-to-reply, link previews, photos and files with in-app previews, and sharing into an agent from other apps.
 - **Cards:** approvals, questions, sign-ins with the agent's live browser, secure credentials, computer and VM screens, app and widget cards.
-- **Voice:** dictation in Korean and English, push-to-talk, live calls with an agent, and read-aloud with your computer's voices.
+- **Voice:** dictation in Korean and English, push-to-talk, live calls with an agent, and read-aloud with your computer's voices. Dictation updates the current phrase in place. Tap the mic again to add another phrase to your draft.
 - **Your agents on the go:** routines with a calendar, webhooks, activity, apps, memory, profile, instructions and approval level, appearance, AI usage, and a pause switch for one agent or all of them.
 - **Staying in touch:** device notifications you can answer inline while connected, a history of past alerts, Android home-screen widgets (including the ones your agents make), and an encrypted offline copy of recently opened chats.
 - **Looks:** skins, a split layout for tablets and foldables, English and Korean.
