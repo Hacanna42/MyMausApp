@@ -1,6 +1,6 @@
 # MyMaus QA 서버 (격리된 OpenMausBot)
 
-`tools/qa-server.sh`는 이 Mac에 설치된 OpenMausBot.app(0.1.181)의 서버 번들을 **완전히 격리된 상태로** 하나 더 띄웁니다.
+`tools/qa-server.sh`는 이 Mac에 설치된 OpenMausBot.app(0.1.223에서 확인)의 서버 번들을 **완전히 격리된 상태로** 하나 더 띄웁니다.
 Android 에뮬레이터에서 MyMaus를 이 서버에 페어링해 QA하는 용도입니다. 실제 AI 엔진 대신 가짜 엔진(fake Claude)이 답하므로
 비용이 들지 않고, 결과가 항상 같습니다.
 
@@ -20,13 +20,14 @@ Android 에뮬레이터에서 MyMaus를 이 서버에 페어링해 QA하는 용�
 - node 23.6 이상. 가짜 엔진이 `.ts` 파일이라 타입 제거를 지원하는 node가 필요합니다. 여기서는 `/opt/homebrew/bin/node` v26을 씁니다.
   PATH의 node가 오래됐다면 `NODE_BIN=/opt/homebrew/bin/node`로 지정합니다.
 - `python3`, `curl`. macOS 기본 제공입니다.
-- 가짜 엔진 소스는 `tools/qa-fakes/`에 들어 있습니다. OpenMausBot 테스트 픽스처를 그대로 복사한 것입니다.
+- 서버와 같은 버전의 OpenMausBot 체크아웃(`node_modules` 포함). `OMB_SRC=/path/to/OpenMausBot`으로 지정하면 그 버전의 가짜 엔진을 씁니다.
+  0.1.223은 `tools/qa-fakes/`에 복사해 둔 옛 가짜 엔진과 맞지 않아 답이 오지 않습니다. `OMB_SRC` 없이 시작하면 옛 가짜 엔진을 씁니다.
 
 ## 사용법
 
 ```sh
 # 시작: 새 데이터 폴더를 만들고, 서버와 QA 봇 2개를 띄우고, 페어링 코드를 하나 발급합니다(admin 권한, 60분 유효)
-tools/qa-server.sh start
+OMB_SRC=/path/to/OpenMausBot tools/qa-server.sh start
 tools/qa-server.sh start --client        # 채팅 전용(client scope) 기기로 페어링하는 코드
 tools/qa-server.sh start --ttl-min 240   # 코드 유효 시간(분, 최대 24시간)
 QA_PORT=56000 tools/qa-server.sh start   # 포트 고정
@@ -102,6 +103,11 @@ SSE `runtime` 프레임의 `event.type: "content.delta"`로 전달됩니다. 끝
 | `qa-tool` | 텍스트, Bash `ls -la` 도구 행(activity), 텍스트 |
 | `qa-fail` | 텍스트 후 엔진 오류(`runtime.error`, "overloaded", `turn.completed ok:false`). 이어서 서버가 자동으로 한 번 재시도하고(automated retry 메시지), 재시도는 기본 답으로 성공합니다 |
 | `qa-long` | 마크다운(제목, 목록, 표, 코드블록, 인용, 한국어)이 들어간 긴 답 |
+
+### QA Approvals: 실제 권한 요청
+
+`OMB_SRC`로 시작했을 때만 있습니다. 아무 메시지나 보내면 Bash 권한을 한 번 요청합니다. 카드에는 `allowSession`과 `commandAllowlist`가 있습니다.
+0.1.223 서버에는 `approve` 도구가 없으므로 승인 카드는 QA Cards의 `qa-approve` 대신 이 봇으로 확인하세요.
 
 ### QA Cards: 승인 카드와 질문 카드
 

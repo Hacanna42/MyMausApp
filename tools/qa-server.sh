@@ -12,7 +12,9 @@
 # fresh mktemp dir, on free ports, bound to 127.0.0.1 (the emulator's 10.0.2.2 is the host's loopback), with
 # OMB_TEST_SEALED_PATH=1 and a minimal PATH so it cannot find or run the real engine CLIs (codex, hermes, claude…).
 # Env overrides: OMB_APP (default /Applications/OpenMausBot.app), NODE_BIN (node >= 23.6 for the .ts fakes),
-# QA_FAKES (dir with fake-claude.ts & co, default tools/qa-fakes), QA_PORT (default: a free port).
+# OMB_SRC (an OpenMausBot checkout of the server's version, with node_modules: its own fake AI plays the bots, which
+# 0.1.223 needs), QA_FAKES (without OMB_SRC: dir with fake-claude.ts & co, default tools/qa-fakes),
+# QA_PORT (default: a free port).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -94,6 +96,11 @@ seed() { # seed DATADIR
     [ -f "$QA_FAKES/$f" ] || die "missing fake $QA_FAKES/$f"
     cp "$QA_FAKES/$f" "$dir/fakes/$f"
   done
+  if [ -n "${OMB_SRC:-}" ]; then
+    local cli="$OMB_SRC/server/testing/fake-claude-cli.ts"
+    [ -f "$cli" ] || die "no fake AI at $cli (set OMB_SRC to an OpenMausBot checkout)"
+    printf 'import "%s";\n' "$cli" > "$dir/fakes/fake-claude.ts"
+  fi
   ln -s "$node" "$dir/bin/node" # fakes start child node processes via process.execPath; this is for `#!/usr/bin/env node`
 
   # Streaming bot (QA Echo): markers pick a scripted stream; anything else streams the reply file in chunks.
@@ -191,7 +198,14 @@ export FAKE_CLAUDE_MARKERS_LATEST=1
 export FAKE_CLAUDE_DUMP="$dir/qa/last-turn-cards.json"
 exec "$node" "$dir/fakes/fake-claude.ts" "\$@"
 EOF
-  chmod 700 "$dir/bin/claude-echo" "$dir/bin/claude-cards"
+  cat > "$dir/bin/claude-approvals" <<EOF
+#!/bin/sh
+# QA Approvals engine: asks for one real permission on every message (needs OMB_SRC).
+export FAKE_CLAUDE_PERMISSION_ASKS='[{"tool_name":"Bash","input":{"command":"rm -rf ./build-cache","description":"Delete the build cache folder"},"permission_suggestions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"rm:*"}],"behavior":"allow","destination":"session"}]}]'
+export FAKE_CLAUDE_EXIT_AFTER_TURN=1
+exec "$node" "$dir/fakes/fake-claude.ts" "\$@"
+EOF
+  chmod 700 "$dir/bin/claude-echo" "$dir/bin/claude-cards" "$dir/bin/claude-approvals"
 
   if [ "$DEMO" = 1 ]; then
     # Demo engine: tools/demo/stage.py writes its scripts into demo/ from tools/demo/scenes.json before any bot talks.
@@ -224,7 +238,8 @@ EOF
   cat > "$dir/config.json" <<EOF
 {"features":{"smartSetupChoices":false},"computerName":"MyMaus QA","instances":{
  "claude":{"driver":"claudeAgent","displayName":"QA fake Claude (streaming)","config":{"cli":"$dir/bin/claude-echo"}},
- "claude-cards":{"driver":"claudeAgent","displayName":"QA fake Claude (cards)","config":{"cli":"$dir/bin/claude-cards"}}}}
+ "claude-cards":{"driver":"claudeAgent","displayName":"QA fake Claude (cards)","config":{"cli":"$dir/bin/claude-cards"}},
+ "claude-approvals":{"driver":"claudeAgent","displayName":"QA fake Claude (approvals)","config":{"cli":"$dir/bin/claude-approvals"}}}}
 EOF
   chmod 600 "$dir/config.json"
 }
@@ -310,6 +325,7 @@ cmd_start() {
   else
     pair="$(create_bot "QA Echo" "Streams fake replies" claude ask)"; QA_BOT_ECHO="${pair% *}"; QA_THREAD_ECHO="${pair#* }"
     pair="$(create_bot "QA Cards" "Approval and question cards" claude-cards ask)"; QA_BOT_CARDS="${pair% *}"; QA_THREAD_CARDS="${pair#* }"
+    [ -z "${OMB_SRC:-}" ] || create_bot "QA Approvals" "Asks permission on every message" claude-approvals ask > /dev/null
   fi
   QA_BOT_CHIEF="$(api_owner GET '/api/bots?messages=0' | python3 -I -c 'import json,sys
 for b in json.load(sys.stdin)["bots"]:

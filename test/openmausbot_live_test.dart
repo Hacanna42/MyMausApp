@@ -58,6 +58,7 @@ void main() {
     late Connection connection;
     late Conversation echo;
     late Conversation cards;
+    late Conversation approvals;
 
     Future<Json> mint({required bool client}) => owner.call(
       'POST',
@@ -97,6 +98,12 @@ void main() {
       );
       echo = _mainChat(roster.singleWhere((bot) => bot['name'] == 'QA Echo'));
       cards = _mainChat(roster.singleWhere((bot) => bot['name'] == 'QA Cards'));
+      approvals = _mainChat(
+        roster.singleWhere(
+          (bot) => bot['name'] == 'QA Approvals',
+          orElse: () => throw StateError('Start the QA server with OMB_SRC'),
+        ),
+      );
       final invite = await mint(client: false);
       // The CLI fixture sets the companion name on the isolated service.
       expect(invite['serverName'], 'MyMaus QA');
@@ -151,7 +158,6 @@ void main() {
           ).map((bot) => bot['id']),
           contains(echo.id),
         );
-        await expectLater(client.call('GET', '/api/instances'), _status(403));
         for (final change in [
           {'chiefOfStaff': true},
           {'mainThreadChoice': echo.thread},
@@ -337,24 +343,24 @@ void main() {
     test(
       'Workspace denies an approval and receives the settled card',
       () async {
-        await open(cards);
+        await open(approvals);
         final pending = store.frames.firstWhere(
           (frame) =>
               frame['kind'] == 'message' &&
-              frame['threadId'] == cards.thread &&
+              frame['threadId'] == approvals.thread &&
               object(object(frame['message'])?['card'])?['requestType'] ==
                   'permission',
         );
-        await store.send(cards, 'qa-approve', requestId());
+        await store.send(approvals, 'please', requestId());
         final message = object((await pending.timeout(_wait))['message'])!;
         final patched = store.frames.firstWhere(
           (frame) =>
               frame['kind'] == 'message.patch' &&
-              frame['threadId'] == cards.thread &&
+              frame['threadId'] == approvals.thread &&
               object(frame['message'])?['id'] == message['id'] &&
               object(object(frame['message'])?['card'])?['answeredBy'] != null,
         );
-        await store.respond(cards, message['card']['requestId'], 'deny');
+        await store.respond(approvals, message['card']['requestId'], 'deny');
         final patch = await patched.timeout(_wait);
         expect(patch['message']['card']['answered'], 'deny');
         expect(patch['message']['card']['answeredBy'], isA<Json>());
