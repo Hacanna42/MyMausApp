@@ -80,4 +80,30 @@ void main() {
       expect(published, hasLength(5));
     },
   );
+
+  test('another thread of the same bot at work leaves this one idle', () {
+    const chat = Conversation('bot', 'thread', 'QA', room: false);
+    final store = Workspace(cacheChats: false);
+    addTearDown(store.dispose);
+    Json bot({bool? thread, required bool sibling}) => {
+      'id': 'bot',
+      'threadId': 'thread',
+      'busy': true,
+      'tasks': [
+        {'threadId': 'thread', 'busy': ?thread},
+        {'threadId': 'other', 'busy': sibling},
+      ],
+    };
+    store.bots = {'bot': bot(thread: true, sibling: true)};
+    expect(store.busy(chat), isTrue);
+    store.applyFrame({'kind': 'bot', 'bot': bot(thread: false, sibling: true)});
+    expect(store.busy(chat), isFalse);
+    expect(
+      store.busy(const Conversation('bot', 'other', 'QA', room: false)),
+      isTrue,
+    );
+    // An older computer only says it for the whole bot.
+    store.bots = {'bot': bot(sibling: false)};
+    expect(store.busy(chat), isTrue);
+  });
 }

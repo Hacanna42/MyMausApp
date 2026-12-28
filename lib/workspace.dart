@@ -895,7 +895,10 @@ class Workspace extends ChangeNotifier {
           roomSpeaker(chat) != null ||
           (current && (entry?['working'] == true || entry?['busy'] == true));
     }
-    return task?['busy'] == true || (current && entry?['busy'] == true);
+    // The bot's own flag may stand for another of its threads, so it only
+    // counts when an older computer doesn't say for each thread.
+    if (task?['busy'] case final bool own) return own;
+    return current && entry?['busy'] == true;
   }
 
   String? roomSpeaker(Conversation chat) {
