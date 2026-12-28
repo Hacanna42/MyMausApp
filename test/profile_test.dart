@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mymausbot/chat/threads_sheet.dart';
+import 'package:mymausbot/computer_abilities.dart';
 import 'package:mymausbot/features/activity.dart';
 import 'package:mymausbot/features/activity_rules.dart';
 import 'package:mymausbot/features/apps.dart';
@@ -56,6 +57,16 @@ class _SwitchableWorkspace extends Workspace {
   MausApi get api => selectedApi;
 }
 
+class _MainThreadWorkspace extends Workspace {
+  _MainThreadWorkspace() : super(cacheChats: false);
+
+  final chosen = <String>[];
+
+  @override
+  Future<void> setMainThread(Conversation chat, String thread) async =>
+      chosen.add(thread);
+}
+
 Json engine(
   String id, {
   bool available = true,
@@ -104,6 +115,123 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('컴퓨터에서 바꿀 수 있어요'), findsOneWidget);
     expect(api.sent.where((s) => s.method == 'PATCH'), isEmpty);
+  });
+
+  group('settings the computer opened to phones', () {
+    final open = ComputerAbilities.read({
+      'botSettings': 1,
+      'botDepth': 2,
+      'botFields': ['chiefOfStaff', 'mainThreadChoice', 'approvalMode', 'cwd'],
+    });
+
+    testWidgets('role, approval, folder and skills save from here', (
+      tester,
+    ) async {
+      var saved = <String, dynamic>{'id': 'b1', 'name': 'Scout', 'cwd': '/a'};
+      final api = FakeApi({
+        'GET /api/bots/b1/skills': (_) => <String, Object?>{
+          'skills': [
+            {'name': 'notes', 'enabled': true},
+          ],
+        },
+        'PATCH /api/bots/b1/skills/notes': (sent) => <String, Object?>{
+          'skill': {'name': 'notes', ...sent.body!},
+        },
+        'PATCH /api/bots/b1': (sent) => <String, Object?>{
+          'bot': saved = {...saved, ...sent.body!},
+        },
+        'PATCH /api/bots/b1/tasks/t1': (_) => <String, Object?>{'bot': saved},
+      });
+      final store = _SwitchableWorkspace(api)
+        ..abilities = open
+        ..instances = [engine('codex')]
+        ..bots = {'b1': saved};
+      addTearDown(store.dispose);
+      await tester.pumpWidget(
+        host(BotProfilePage(store: store, botId: 'b1', threadId: 't1')),
+      );
+      await tester.pumpAndSettle();
+      List<Json?> patches() => [
+        for (final sent in api.sent)
+          if (sent.method == 'PATCH') sent.body,
+      ];
+      Future<void> tap(Finder target) async {
+        await tester.scrollUntilVisible(
+          target,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('비서실장으로 지정'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '지정'));
+      await tester.pumpAndSettle();
+      expect(patches().last, {'chiefOfStaff': true});
+      expect(find.text('비서실장'), findsOneWidget);
+
+      await tap(find.text('승인'));
+      // Codex has no level of its own for edits, and Custom stays put.
+      expect(find.text('편집 자동 허용'), findsNothing);
+      expect(find.text('사용자 지정'), findsNothing);
+      await tester.tap(find.text('전체 권한'));
+      await tester.pumpAndSettle();
+      expect(patches(), hasLength(1));
+      await tester.tap(find.widgetWithText(FilledButton, '바꾸기'));
+      await tester.pumpAndSettle();
+      // A thread keeps the level it began with until it is told otherwise.
+      expect(patches().skip(1), [
+        {'approvalMode': 'full'},
+        {'refreshPermissions': true},
+      ]);
+      expect(api.sent.last.path, '/api/bots/b1/tasks/t1');
+
+      await tap(find.text('작업 폴더'));
+      await tester.enterText(find.byType(TextField).last, '');
+      await tester.tap(find.widgetWithText(FilledButton, '저장').last);
+      await tester.pumpAndSettle();
+      expect(patches().last, {'cwd': null});
+
+      await tap(find.byType(Switch));
+      expect(patches().last, {'enabled': false});
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    });
+
+    testWidgets('a thread becomes the main one', (tester) async {
+      final store = _MainThreadWorkspace()
+        ..abilities = open
+        ..bots = {
+          'b1': {
+            'id': 'b1',
+            'mainThreadId': 'old',
+            'tasks': [
+              {'threadId': 'old', 'title': 'Old'},
+              {'threadId': 'new', 'title': 'New'},
+            ],
+          },
+        };
+      addTearDown(store.dispose);
+      await tester.pumpWidget(
+        host(
+          Scaffold(
+            body: ThreadList(
+              store: store,
+              chat: const Conversation('b1', 'old', 'Scout', room: false),
+              onOpen: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('스레드 메뉴').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('메인 스레드로 지정'));
+      await tester.pumpAndSettle();
+      expect(store.chosen, ['new']);
+    });
   });
 
   testWidgets('main thread is marked and listed above pinned threads', (

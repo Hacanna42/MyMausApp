@@ -382,10 +382,10 @@ class _ThreadsState extends State<ThreadList> {
               'pinned': task['pinned'] != true,
             }),
           ),
-          'makeMain' => showComputerOnly(
-            context,
-            tr('메인 스레드 지정', 'the main thread'),
-          ),
+          'makeMain' =>
+            store.abilities.botField('mainThreadChoice')
+                ? _run(() => store.setMainThread(chat, thread))
+                : showComputerOnly(context, tr('메인 스레드 지정', 'the main thread')),
           'snooze' => _snooze(task),
           'archive' => _archive(task, !taskArchived(task)),
           'delete' => _delete(task),

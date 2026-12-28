@@ -77,6 +77,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
   bool savingModel = false;
   bool uploading = false;
   bool changedOnComputer = false;
+  bool settingUp = false;
+  final _togglingSkills = <String>{};
 
   MausApi? get _api => widget.api ?? widget.store.api;
   bool get _sameConnection => identical(_openedApi, _api);
@@ -164,6 +166,15 @@ class _BotProfilePageState extends State<BotProfilePage> {
     if (_tab == BotProfileTab.settings && !_skillsRequested) {
       _skillsRequested = true;
       unawaited(_loadSkills());
+      // Which approval levels fit depends on the bot's engine.
+      if (widget.store.instances == null && widget.store.connected) {
+        unawaited(
+          widget.store.loadInstances().then<void>(
+            (_) {},
+            onError: (Object _) {},
+          ),
+        );
+      }
     }
   }
 
@@ -307,6 +318,182 @@ class _BotProfilePageState extends State<BotProfilePage> {
       }
     }
     setState(() => savingModel = false);
+  }
+
+  bool _can(String botField) => widget.store.abilities.botField(botField);
+
+  /// Saves one of the settings the computer keeps for its owner.
+  Future<bool> _set(Json body, String failed) async {
+    if (settingUp) return false;
+    setState(() => settingUp = true);
+    final saved = await _patch(_path, body, failed);
+    if (saved != null) applyBot(widget.store, saved);
+    if (mounted) setState(() => settingUp = false);
+    return saved != null;
+  }
+
+  Future<void> _makeChief(Json current) async {
+    final name = field(current, 'name') ?? tr('이 봇', 'this bot');
+    final before = widget.store.bots.values
+        .where(
+          (other) =>
+              other['chiefOfStaff'] == true &&
+              field(other, 'section') == field(current, 'section'),
+        )
+        .firstOrNull;
+    final sure = await confirm(
+      context,
+      title: tr('비서실장으로 지정할까요?', 'Make this the chief of staff?'),
+      body: before == null
+          ? tr(
+              '$name이(가) 다른 봇에게 일을 나누고 새 봇을 만들 수 있어요.',
+              '$name can hand work to other bots and create new ones.',
+            )
+          : tr(
+              '지금 비서실장인 ${field(before, 'name') ?? '봇'} 대신 $name이(가) 맡아요.',
+              '$name takes over from ${field(before, 'name') ?? 'the current one'}.',
+            ),
+      action: tr('지정', 'Make chief'),
+    );
+    if (!sure || !mounted) return;
+    final saved = await _set({
+      'chiefOfStaff': true,
+    }, tr('비서실장을 바꾸지 못했어요.', "Couldn't change the chief of staff."));
+    // The bot it replaced loses the role in the same change.
+    if (saved) unawaited(widget.store.refresh().catchError((Object _) {}));
+  }
+
+  Future<void> _pickApproval(Json current) async {
+    final mode = approvalModeOf(current);
+    final driver = objects(widget.store.instances)
+        .where((row) => row['instanceId'] == selectionOf(current).instanceId)
+        .map((row) => field(row, 'driverKind'))
+        .firstOrNull;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final option in approvalChoices(driver, mode))
+                ListTile(
+                  selected: option == mode,
+                  title: Text(approvalLabel(option)),
+                  subtitle: Text(approvalDetail(option)),
+                  trailing: option == mode ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.pop(sheet, option),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (chosen == null || chosen == mode || !mounted) return;
+    final onThisComputer = chosen == 'auto' && placeOf(current) == 'local';
+    if (chosen == 'full' || onThisComputer) {
+      final sure = await confirm(
+        context,
+        title: tr(
+          '${approvalLabel(chosen)}(으)로 바꿀까요?',
+          'Switch to ${approvalLabel(chosen)}?',
+        ),
+        body: onThisComputer
+            ? tr(
+                '이 봇은 컴퓨터의 화면과 키보드를 직접 써요. 자동으로 바꾸면 묻지 않고 조작할 수 있어요.',
+                "This bot uses your computer's own screen and keyboard. On Auto it can act there without asking.",
+              )
+            : tr(
+                '파일 삭제나 명령 실행도 묻지 않고 해요. 신뢰하는 봇에만 켜 주세요.',
+                'It deletes files and runs commands without asking. Enable it only for bots you trust.',
+              ),
+        action: tr('바꾸기', 'Switch'),
+      );
+      if (!sure || !mounted) return;
+    }
+    final failed = tr('승인 방식을 바꾸지 못했어요.', "Couldn't change approvals.");
+    final saved = await _set({
+      'approvalMode': chosen,
+      if (onThisComputer) 'acknowledgeLocalAuto': true,
+    }, failed);
+    // Threads keep the level they started with, so the one on screen has to
+    // take the bot's new level too.
+    final thread = widget.threadId ?? field(bot, 'threadId');
+    if (!saved || thread == null || !mounted) return;
+    final updated = await _patch('$_path/tasks/${routeId(thread)}', {
+      'refreshPermissions': true,
+      if (onThisComputer) 'acknowledgeLocalAuto': true,
+    }, failed);
+    if (updated != null) applyBot(widget.store, updated);
+  }
+
+  Future<void> _editFolder(Json current) async {
+    final folder = folderOf(current);
+    final typed = await askText(
+      context,
+      title: tr('작업 폴더', 'Work folder'),
+      message: tr(
+        '컴퓨터에 있는 폴더의 전체 경로를 적어 주세요. 비워 두면 전용 작업 공간을 써요.',
+        "Enter the full path of a folder on the computer. Leave it empty to use the bot's own workspace.",
+      ),
+      initial: folder ?? '',
+      hint: '/Users/me/project',
+      maxLength: null,
+      keyboard: TextInputType.url,
+    );
+    if (typed == null || typed == (folder ?? '') || !mounted) return;
+    await _set({
+      'cwd': typed.isEmpty ? null : typed,
+    }, tr('작업 폴더를 바꾸지 못했어요.', "Couldn't change the work folder."));
+  }
+
+  Future<void> _toggleSkill(Skill skill, bool enabled) async {
+    final api = _openedApi;
+    if (api == null || !_sameConnection || !_togglingSkills.add(skill.name)) {
+      return;
+    }
+    setState(() {});
+    try {
+      final result = await api.call(
+        'PATCH',
+        '$_path/skills/${routeId(skill.name)}',
+        body: {'enabled': enabled},
+      );
+      final now = object(result['skill'])?['enabled'] ?? enabled;
+      if (!mounted || !_sameConnection) return;
+      setState(
+        () => skills = [
+          for (final row in skills ?? const <Skill>[])
+            row.name == skill.name
+                ? (
+                    name: row.name,
+                    description: row.description,
+                    enabled: now == true,
+                    library: row.library,
+                  )
+                : row,
+        ],
+      );
+    } catch (failure) {
+      if (mounted && _sameConnection) {
+        notice(
+          context,
+          featureFailure(
+            failure,
+            forbidden: tr(
+              '이 연결에서는 스킬을 켜고 끌 수 없어요.',
+              "This connection can't turn skills on or off.",
+            ),
+          ),
+        );
+      }
+    } finally {
+      _togglingSkills.remove(skill.name);
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _upload() async {
@@ -609,8 +796,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
         _model(current),
       ]),
       BotProfileTab.settings => _form(tab, [
-        // The computer refuses a role change from a paired phone, so the
-        // button explains where to make it.
+        // An older computer refuses a role change from a phone, so the
+        // button then explains where to make it.
         FormSection(
           children: [
             if (current['chiefOfStaff'] == true)
@@ -621,12 +808,15 @@ class _BotProfilePageState extends State<BotProfilePage> {
               )
             else
               ListTile(
+                enabled: !settingUp,
                 leading: const Icon(Icons.badge_outlined),
                 title: Text(tr('비서실장으로 지정', 'Make chief of staff')),
-                onTap: () => showComputerOnly(
-                  context,
-                  tr('비서실장 지정', 'the chief of staff setting'),
-                ),
+                onTap: _can('chiefOfStaff')
+                    ? () => _makeChief(current)
+                    : () => showComputerOnly(
+                        context,
+                        tr('비서실장 지정', 'the chief of staff setting'),
+                      ),
               ),
           ],
         ),
@@ -1031,12 +1221,18 @@ class _BotProfilePageState extends State<BotProfilePage> {
     final folder = folderOf(current);
     return FormSection(
       title: tr('작동 방식', 'How it works'),
-      footer: tr(
-        '컴퓨터의 OpenMausBot에서 승인 방식과 작업 환경, 작업 폴더를 바꿀 수 있어요.',
-        'Use OpenMausBot on your computer to change approvals, the work environment, and the work folder.',
-      ),
+      footer: _can('approvalMode')
+          ? tr(
+              '승인 방식은 지금 스레드와 새 스레드에 적용돼요. 일하는 곳은 컴퓨터에서 바꿀 수 있어요.',
+              'Approval applies to this thread and new ones. Change where it works on your computer.',
+            )
+          : tr(
+              '컴퓨터의 OpenMausBot에서 승인 방식과 작업 환경, 작업 폴더를 바꿀 수 있어요.',
+              'Use OpenMausBot on your computer to change approvals, the work environment, and the work folder.',
+            ),
       children: [
         ListTile(
+          enabled: !settingUp,
           leading: const Icon(Icons.verified_user_outlined, color: moss),
           title: Text(tr('승인', 'Approval')),
           subtitle: Text(approvalDetail(mode)),
@@ -1044,6 +1240,11 @@ class _BotProfilePageState extends State<BotProfilePage> {
             approvalLabel(mode),
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
+          // Custom holds rules written on the computer, which only it may
+          // put on or take off.
+          onTap: _can('approvalMode') && mode != 'custom'
+              ? () => _pickApproval(current)
+              : null,
         ),
         ListTile(
           leading: const Icon(Icons.computer_outlined, color: moss),
@@ -1055,6 +1256,7 @@ class _BotProfilePageState extends State<BotProfilePage> {
           ),
         ),
         ListTile(
+          enabled: !settingUp,
           leading: const Icon(Icons.folder_outlined, color: moss),
           title: Text(tr('작업 폴더', 'Work folder')),
           subtitle: Text(
@@ -1065,6 +1267,8 @@ class _BotProfilePageState extends State<BotProfilePage> {
                   )
                 : tr('컴퓨터의 $folder', '$folder on the computer'),
           ),
+          trailing: _can('cwd') ? const Icon(Icons.edit_outlined) : null,
+          onTap: _can('cwd') ? () => _editFolder(current) : null,
         ),
       ],
     );
@@ -1073,12 +1277,18 @@ class _BotProfilePageState extends State<BotProfilePage> {
   Widget _skills() {
     final list = skills;
     final available = library;
+    final switchable = widget.store.abilities.has('botDepth');
     final assigned =
         list?.where((skill) => skill.library).toList() ?? const <Skill>[];
     return FormSection(
       title: tr('스킬', 'Skills'),
       footer: list == null
           ? null
+          : switchable
+          ? tr(
+              '새 스킬은 컴퓨터의 OpenMausBot에서 추가할 수 있어요.',
+              'Add new skills in OpenMausBot on the computer.',
+            )
           : tr(
               '스킬은 컴퓨터의 OpenMausBot에서 추가하거나 끌 수 있어요.',
               'Add or turn off skills in OpenMausBot on the computer.',
@@ -1126,7 +1336,14 @@ class _BotProfilePageState extends State<BotProfilePage> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-              trailing: skill.library
+              trailing: switchable
+                  ? Switch(
+                      value: skill.enabled,
+                      onChanged: _togglingSkills.contains(skill.name)
+                          ? null
+                          : (on) => _toggleSkill(skill, on),
+                    )
+                  : skill.library
                   ? Chip(
                       label: Text(tr('라이브러리', 'Library')),
                       visualDensity: VisualDensity.compact,

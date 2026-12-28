@@ -1449,6 +1449,17 @@ class Workspace extends ChangeNotifier {
     await refresh();
   }
 
+  /// Makes [thread] the bot's main thread.
+  Future<void> setMainThread(Conversation chat, String thread) async {
+    final api = _requiredApi;
+    final result = await api.call(
+      'PATCH',
+      chat.path,
+      body: {'mainThreadChoice': thread},
+    );
+    if (_isCurrent(api)) _adopt(chat, result);
+  }
+
   Future<void> deleteTask(Conversation chat, String thread) async {
     final api = _requiredApi;
     final draftKey = _draftKey(chat, thread);

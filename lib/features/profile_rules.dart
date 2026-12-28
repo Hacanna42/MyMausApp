@@ -91,6 +91,24 @@ String approvalModeOf(Json? bot) {
   return bot?['autoApprove'] == true ? 'auto' : 'ask';
 }
 
+/// The levels a phone may choose for a bot on [driver]. "Allow edits" exists
+/// only where the engine has such a mode, and Custom is the computer's own.
+List<String> approvalChoices(String? driver, String current) => [
+  'ask',
+  if (current == 'edits' ||
+      const {
+        'claudeAgent',
+        'grokAgent',
+        'antigravityAgent',
+        'qwenAgent',
+        'geminiAgent',
+        'hermesAgent',
+      }.contains(driver))
+    'edits',
+  'auto',
+  'full',
+];
+
 String approvalLabel(String mode) => switch (mode) {
   'edits' => tr('편집 자동 허용', 'Allow edits'),
   'auto' => tr('자동', 'Auto'),
