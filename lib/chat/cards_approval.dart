@@ -186,6 +186,68 @@ bool offersAlwaysAllow(Json card, Conversation chat) =>
     !chat.room &&
     allowChoice(card) != null;
 
+/// How long an allow holds beyond this one request.
+enum AllowScope { turn, session, command, always }
+
+/// The wider allows a pending card offers, narrowest first. The computer
+/// marks each card with the ones it would keep.
+List<AllowScope> allowScopes(
+  Json card,
+  Conversation chat, {
+  required bool commands,
+}) {
+  if (!cardPending(card) ||
+      allowChoice(card) == null ||
+      object(card['skillRequest']) != null) {
+    return const [];
+  }
+  final always = offersAlwaysAllow(card, chat);
+  return [
+    if (flag(card, 'allowTurn')) AllowScope.turn,
+    if (!always && flag(card, 'allowSession')) AllowScope.session,
+    if (!always &&
+        commands &&
+        words(object(card['commandAllowlist']), 'command') != null)
+      AllowScope.command,
+    if (always) AllowScope.always,
+  ];
+}
+
+String allowScopeLabel(AllowScope scope) => switch (scope) {
+  AllowScope.turn => tr('이번 작업 동안 허용', 'Allow for this task'),
+  AllowScope.session => tr('이 세션 동안 허용', 'Allow for this session'),
+  AllowScope.command => tr('이 명령 항상 허용', 'Always allow this command'),
+  AllowScope.always => tr('항상 허용', 'Always allow'),
+};
+
+String allowScopeHint(AllowScope scope, Json card) => switch (scope) {
+  AllowScope.turn => tr(
+    '지금 하는 작업이 끝날 때까지 이 도구를 묻지 않고 써요.',
+    'Uses this tool without asking until the current task ends.',
+  ),
+  AllowScope.session => tr(
+    '봇의 세션이 끝날 때까지 이런 작업을 다시 묻지 않아요. 저장하지는 않아요.',
+    "Doesn't ask about this again until the bot's session ends. Nothing is saved.",
+  ),
+  AllowScope.command => switch (words(
+    object(card['commandAllowlist']),
+    'cwd',
+  )) {
+    final cwd? => tr(
+      '똑같은 명령을 $cwd 폴더에서 실행할 때는 승인 없이 실행해요.',
+      'Runs this exact command in $cwd without approval.',
+    ),
+    null => tr(
+      '똑같은 명령은 승인 없이 실행해요.',
+      'Runs this exact command without approval.',
+    ),
+  },
+  AllowScope.always => tr(
+    '같은 도구를 다시 쓸 때는 승인 없이 실행해요.',
+    'Future uses of this tool run without approval.',
+  ),
+};
+
 /// The hash a skill approval echoes, only when the full text can be shown.
 String? reviewedSha256(Json card) {
   final skill = object(card['skillRequest']);
@@ -523,7 +585,7 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
     super.dispose();
   }
 
-  Future<void> _respond(String behavior, {String? message}) async {
+  Future<void> _respond(String behavior, {String? message, Json? more}) async {
     final id = words(card, 'requestId')!;
     final reviewed = reviewedSha256(card);
     if (behavior == 'allow' && object(card['skillRequest']) != null) {
@@ -549,7 +611,13 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
       await widget.store.reload(widget.chat);
       return;
     }
-    await widget.store.respond(widget.chat, id, behavior, answer: message);
+    await widget.store.respond(
+      widget.chat,
+      id,
+      behavior,
+      answer: message,
+      more: more,
+    );
   }
 
   Future<void> _grant() async {
@@ -574,10 +642,43 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
     await _respond(behavior, message: behavior == 'answer' ? option : null);
   });
 
-  void _always() => act(() async {
-    await _grant();
-    await _respond(behaviorFor(card, allowChoice(card)!));
+  void _allowFor(AllowScope scope) => act(() async {
+    if (scope == AllowScope.always) await _grant();
+    await _respond(
+      behaviorFor(card, allowChoice(card)!),
+      more: switch (scope) {
+        AllowScope.turn => {'allowTurn': true},
+        AllowScope.session => {'always': true},
+        AllowScope.command => {'rememberCommand': true},
+        AllowScope.always => null,
+      },
+    );
   });
+
+  Future<void> _pickScope(List<AllowScope> scopes) async {
+    final scope = await showModalBottomSheet<AllowScope>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final scope in scopes)
+                ListTile(
+                  title: Text(allowScopeLabel(scope)),
+                  subtitle: Text(allowScopeHint(scope, card)),
+                  onTap: () => Navigator.pop(sheet, scope),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (scope != null && mounted) _allowFor(scope);
+  }
 
   void _sendTyped() {
     final text = _typed.text.trim();
@@ -643,7 +744,11 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
     };
     final summary = cardSummary(card);
     final outcome = intro ? null : cardOutcome(card);
-    final always = offersAlwaysAllow(card, widget.chat);
+    final scopes = allowScopes(
+      card,
+      widget.chat,
+      commands: widget.store.abilities.has('botSettings'),
+    );
     final skill = object(card['skillRequest']);
     final options = cardOptions(card);
     final position = widget.position;
@@ -728,7 +833,7 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
           ),
         if (pending) ...[
           const SizedBox(height: 10),
-          _buttons(layout, options, live, always),
+          _buttons(layout, options, live, scopes),
           if (question && object(card['questionRequest']) == null)
             _typedAnswer(options.isNotEmpty, live),
           if (layout != CardLayout.standard)
@@ -769,8 +874,9 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
     CardLayout layout,
     List<String> options,
     bool live,
-    bool always,
+    List<AllowScope> scopes,
   ) {
+    final always = scopes.contains(AllowScope.always);
     final reviewed = reviewedSha256(card) != null;
     final skill = object(card['skillRequest']) != null;
     final shown = [
@@ -781,7 +887,7 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
       final refusal = isRefusal(option);
       final enabled = live && !sending && (!skill || refusal || reviewed);
       final text = Text(
-        optionLabel(option, once: always),
+        optionLabel(option, once: scopes.isNotEmpty),
         textAlign: TextAlign.center,
       );
       final onPressed = enabled ? () => _choose(option) : null;
@@ -797,13 +903,22 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
           : FilledButton(onPressed: onPressed, child: text);
     }
 
-    final alwaysButton = always
-        ? OutlinedButton.icon(
-            onPressed: live && !sending ? _always : null,
-            icon: const Icon(Icons.done_all),
-            label: Text(tr('항상 허용', 'Always allow')),
-          )
-        : null;
+    final only = scopes.length == 1 ? scopes.single : null;
+    final widerButton = scopes.isEmpty
+        ? null
+        : OutlinedButton.icon(
+            onPressed: !live || sending
+                ? null
+                : only == null
+                ? () => _pickScope(scopes)
+                : () => _allowFor(only),
+            icon: Icon(only == null ? Icons.expand_more : Icons.done_all),
+            label: Text(
+              only == null
+                  ? tr('다음부터 묻지 않기', 'Stop asking')
+                  : allowScopeLabel(only),
+            ),
+          );
     if (layout == CardLayout.standard) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -812,7 +927,7 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
             button(option),
             const SizedBox(height: 8),
           ],
-          ?alwaysButton,
+          ?widerButton,
         ],
       );
     }
@@ -834,16 +949,14 @@ class _OptionsCardState extends State<OptionsCard> with CardAction {
               ),
           ],
         ),
-        if (alwaysButton != null) ...[
+        if (widerButton != null) ...[
           const SizedBox(height: 6),
-          alwaysButton,
-          Text(
-            tr(
-              '같은 도구를 다시 쓸 때는 승인 없이 실행해요.',
-              'Future uses of this tool run without approval.',
+          widerButton,
+          if (only != null)
+            Text(
+              allowScopeHint(only, card),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
         ],
       ],
     );

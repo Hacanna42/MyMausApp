@@ -177,6 +177,24 @@ class _UndoWorkspace extends Workspace {
   Future<void> reload(Conversation chat) async => reloads++;
 }
 
+/// Keeps the answers a card sent.
+class _AnswerWorkspace extends Workspace {
+  _AnswerWorkspace() : super(storage: const FlutterSecureStorage()) {
+    connected = true;
+  }
+
+  final answers = <(String, Json?)>[];
+
+  @override
+  Future<void> respond(
+    Conversation chat,
+    String id,
+    String behavior, {
+    String? answer,
+    Json? more,
+  }) async => answers.add((behavior, more));
+}
+
 /// Counts the times a card stopped the running task.
 class _StopWorkspace extends Workspace {
   _StopWorkspace() : super(storage: const FlutterSecureStorage()) {
@@ -586,6 +604,53 @@ void main() {
       await tester.pump();
       expect(find.text('git status\ncwd: /repo'), findsOneWidget);
       expect(find.text('자세히 숨기기'), findsOneWidget);
+    });
+
+    testWidgets('a card offers every wider allow the computer would keep', (
+      tester,
+    ) async {
+      final store = _AnswerWorkspace()
+        ..abilities = ComputerAbilities.read({'botSettings': 1});
+      addTearDown(store.dispose);
+      final card = permission(
+        extra: {
+          'allowTurn': true,
+          'allowSession': true,
+          'commandAllowlist': {'command': 'git status', 'cwd': '/repo'},
+        },
+      );
+      await pumpCard(tester, options(card), store: store);
+      expect(find.text('한 번 허용'), findsOneWidget);
+      for (final (label, sent) in [
+        ('이번 작업 동안 허용', {'allowTurn': true}),
+        ('이 세션 동안 허용', {'always': true}),
+        ('이 명령 항상 허용', {'rememberCommand': true}),
+      ]) {
+        await tester.tap(find.text('다음부터 묻지 않기'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        final (behavior, more) = store.answers.removeLast();
+        expect(behavior, 'allow');
+        expect(more, sent);
+      }
+    });
+
+    test('a wider allow needs a card and a computer that take it', () {
+      List<AllowScope> scopes(Json extra, {bool commands = true}) =>
+          allowScopes(permission(extra: extra), bot, commands: commands);
+      expect(scopes({}), isEmpty);
+      expect(scopes({'allowSession': true}), [AllowScope.session]);
+      const command = {
+        'commandAllowlist': {'command': 'ls'},
+      };
+      expect(scopes(command), [AllowScope.command]);
+      expect(scopes(command, commands: false), isEmpty);
+      // A remembered tool already covers the session and the command.
+      expect(scopes({...command, 'allowSession': true, 'allowKey': 'k'}), [
+        AllowScope.always,
+      ]);
+      expect(scopes({'allowSession': true, 'answered': 'allow'}), isEmpty);
     });
 
     testWidgets('rooms never offer always allow', (tester) async {

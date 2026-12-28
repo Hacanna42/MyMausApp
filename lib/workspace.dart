@@ -1654,12 +1654,18 @@ class Workspace extends ChangeNotifier {
     String id,
     String behavior, {
     String? answer,
+    Json? more,
   }) async {
     final api = _apiFor(chat);
     final result = await api.call(
       'POST',
       '${chat.threadPath}/respond',
-      body: {'requestId': id, 'behavior': behavior, 'message': ?answer},
+      body: {
+        'requestId': id,
+        'behavior': behavior,
+        'message': ?answer,
+        ...?more,
+      },
     );
     if (result['outcome'] == 'unavailable') {
       throw const ApiError(409);
